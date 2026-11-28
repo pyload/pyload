@@ -1085,8 +1085,12 @@ class Api:
         :param package_id: destination package
         :return:
         """
-        # TODO: implement
-        pass
+        for fid in file_ids:
+            pyfile = self.pyload.files.get_file(int(fid))
+            if pyfile:
+                pyfile.packageid = int(package_id)
+                pyfile.sync()
+        self.pyload.files.save()
 
     @legacy("uploadContainer")
     @permission(Perms.ADD)
