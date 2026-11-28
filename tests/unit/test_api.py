@@ -4,10 +4,11 @@ Unit tests for the Core API layer.
 These tests mock the underlying components (managers, database, threads)
 and test the API methods directly.
 """
+import secrets
+from typing import Optional
 from unittest.mock import MagicMock, patch, call
 
 import pytest
-import secrets
 
 from pyload.core.api import Api, Perms, Role
 from pyload.core.datatypes.pyfile import PyFile
@@ -443,7 +444,7 @@ class TestApiKeyManagement:
         """Validate that check_apikey accepts correctly formatted keys and rejects bad ones."""
 
         # --- helpers that mirror the real generation logic ---
-        def make_full_key(key_id: int, token: str | None = None) -> str:
+        def make_full_key(key_id: int, token: Optional[str] = None) -> str:
             if token is None:
                 token = secrets.token_urlsafe(32)          # always 43 chars
             digit = (len(str(key_id)) + 9) % 10 + 1
