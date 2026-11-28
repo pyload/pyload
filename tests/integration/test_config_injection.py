@@ -11,14 +11,14 @@ API_KEY_HEADER = "X-API-KEY"
 
 class TestConfigInjectionSecurity:
     @pytest.fixture(autouse=True)
-    def setup_user(self, pyload_core, api_key, client):
-        client.application.config.update({"WTF_CSRF_ENABLED": False})
+    def setup_user(self, pyload_core, api_key, resilient_client):
+        resilient_client.application.config.update({"WTF_CSRF_ENABLED": False})
 
         # Create user with SETTINGS permission (Perms.SETTINGS = 128)
         self.username = "settings_attacker"
         self.password = "AttackerPassword123"
 
-        client.post(
+        resilient_client.post(
             "/api/add_user",
             query_string={
                 "user": self.username,
@@ -30,7 +30,7 @@ class TestConfigInjectionSecurity:
         )
 
         # Log in via session
-        client.post(
+        resilient_client.post(
             "/login",
             data={"username": self.username, "password": self.password},
             follow_redirects=True
@@ -39,13 +39,13 @@ class TestConfigInjectionSecurity:
         yield
 
         # Cleanup user
-        client.post(
+        resilient_client.post(
             "/api/remove_user",
             query_string={"user": self.username},
             headers={API_KEY_HEADER: api_key}
         )
 
-    def test_crlf_injection_payload_rejected_in_save_config(self, pyload_core, client):
+    def test_crlf_injection_payload_rejected_in_save_config(self, pyload_core, resilient_client):
         """
         Verify that newline injection through webui|theme is rejected and
         does not corrupt pyload.cfg or inject sections.
@@ -63,7 +63,7 @@ class TestConfigInjectionSecurity:
         }
 
         # Send payload as the attacker
-        resp = client.post(
+        resp = resilient_client.post(
             "/json/save_config",
             json=poc_payload
         )
@@ -82,7 +82,7 @@ class TestConfigInjectionSecurity:
         assert "/tmp/evil" not in cfg_content
         assert "/tmp/evil.sh" not in cfg_content
 
-    def test_crlf_injection_rejected_for_str_options(self, pyload_core, client):
+    def test_crlf_injection_rejected_for_str_options(self, pyload_core, resilient_client):
         """
         Verify that newlines are rejected in plain string options.
         """
@@ -95,7 +95,7 @@ class TestConfigInjectionSecurity:
             }
         }
 
-        resp = client.post(
+        resp = resilient_client.post(
             "/json/save_config",
             json=payload
         )
@@ -109,7 +109,7 @@ class TestConfigInjectionSecurity:
 
         assert "/tmp/evil" not in cfg_content
 
-    def test_legitimate_config_update_succeeds(self, pyload_core, client):
+    def test_legitimate_config_update_succeeds(self, pyload_core, resilient_client):
         """
         Verify that valid config updates with choice and string types succeed.
         """
@@ -120,7 +120,7 @@ class TestConfigInjectionSecurity:
             }
         }
 
-        resp = client.post(
+        resp = resilient_client.post(
             "/json/save_config",
             json=payload
         )
@@ -128,7 +128,7 @@ class TestConfigInjectionSecurity:
         assert pyload_core.config.get("webui", "theme") == "pyplex"
 
         # Restore
-        client.post(
+        resilient_client.post(
             "/json/save_config",
             json={"category": "core", "config": {"webui|theme": "modern"}}
         )
