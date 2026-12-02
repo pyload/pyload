@@ -444,10 +444,17 @@
                 "type": "object",
                 "properties": {
                   "file_ids": {
-                    "type": "array",
-                    "items": {
-                      "type": "integer"
-                    },
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      }
+                    ],
                     "description": "list of file ids"
                   }
                 },
@@ -503,10 +510,17 @@
                 "type": "object",
                 "properties": {
                   "package_ids": {
-                    "type": "array",
-                    "items": {
-                      "type": "integer"
-                    },
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      }
+                    ],
                     "description": "list of package ids"
                   }
                 },
@@ -1149,6 +1163,51 @@
         }
       }
     },
+    "/api/get_files_data": {
+      "get": {
+        "summary": "Get complete information about specific files.",
+        "description": "Get complete information about specific files.",
+        "tags": [
+          "pyLoad REST"
+        ],
+        "parameters": [
+          {
+            "name": "file_ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              ]
+            },
+            "description": "file id or list of file ids"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "list of `FileData`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FileData"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/get_info_by_plugin": {
       "get": {
         "summary": "Returns information stored by a specific plugin.",
@@ -1319,6 +1378,96 @@
         }
       }
     },
+    "/api/get_packages_data": {
+      "get": {
+        "summary": "Returns complete information about packages, and included files.",
+        "description": "Returns complete information about packages, and included files.",
+        "tags": [
+          "pyLoad REST"
+        ],
+        "parameters": [
+          {
+            "name": "package_ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              ]
+            },
+            "description": "package id or list of package ids"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "list of `PackageData` with .links attribute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PackageData"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/get_packages_info": {
+      "get": {
+        "summary": "Returns information about packages, without detailed information about containing files.",
+        "description": "Returns information about packages, without detailed information about containing files.",
+        "tags": [
+          "pyLoad REST"
+        ],
+        "parameters": [
+          {
+            "name": "package_ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              ]
+            },
+            "description": "package id or list of package ids"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "list of `PackageData` with .fids attribute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PackageData"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/get_plugin_config": {
       "get": {
         "summary": "Retrieves complete config for all plugins.",
@@ -1408,6 +1557,28 @@
                   "items": {
                     "$ref": "#/components/schemas/PackageData"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/get_server_commit": {
+      "get": {
+        "summary": "pyLoad Core short commit hash.",
+        "description": "pyLoad Core short commit hash.",
+        "tags": [
+          "pyLoad REST"
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "nullable": true
                 }
               }
             }
@@ -1760,6 +1931,53 @@
         }
       }
     },
+    "/api/move_packages": {
+      "post": {
+        "summary": "Set a new package location for multiple packages.",
+        "description": "Set a new package location for multiple packages.",
+        "tags": [
+          "pyLoad REST"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "destination": {
+                    "$ref": "#/components/schemas/Destination",
+                    "description": "`Destination`"
+                  },
+                  "package_ids": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      }
+                    ],
+                    "description": "package id or list of package ids"
+                  }
+                },
+                "required": [
+                  "destination",
+                  "package_ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "No response"
+          }
+        }
+      }
+    },
     "/api/order_file": {
       "post": {
         "summary": "Gives a new position to a file within its package.",
@@ -1947,6 +2165,90 @@
         }
       }
     },
+    "/api/pull_packages_from_queue": {
+      "post": {
+        "summary": "Moves packages from Queue to Collector.",
+        "description": "Moves packages from Queue to Collector.",
+        "tags": [
+          "pyLoad REST"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "package_ids": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      }
+                    ],
+                    "description": "package id or list of package ids"
+                  }
+                },
+                "required": [
+                  "package_ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "No response"
+          }
+        }
+      }
+    },
+    "/api/push_packages_to_queue": {
+      "post": {
+        "summary": "Moves packages from Collector to Queue.",
+        "description": "Moves packages from Collector to Queue.",
+        "tags": [
+          "pyLoad REST"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "package_ids": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      }
+                    ],
+                    "description": "package id or list of package ids"
+                  }
+                },
+                "required": [
+                  "package_ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "No response"
+          }
+        }
+      }
+    },
     "/api/push_to_queue": {
       "post": {
         "summary": "Moves package from Collector to Queue.",
@@ -1986,9 +2288,52 @@
             "required": true,
             "schema": {
               "type": "integer"
-            }
+            },
+            "description": "package id"
           }
         ],
+        "responses": {
+          "200": {
+            "description": "No response"
+          }
+        }
+      }
+    },
+    "/api/recheck_packages": {
+      "post": {
+        "summary": "Probes online status of all files in multiple packages.",
+        "description": "Probes online status of all files in multiple packages.",
+        "tags": [
+          "pyLoad REST"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "package_ids": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      }
+                    ],
+                    "description": "package id or list of package ids"
+                  }
+                },
+                "required": [
+                  "package_ids"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "No response"
@@ -2104,9 +2449,51 @@
             "schema": {
               "type": "integer"
             },
-            "description": " file id"
+            "description": "file id"
           }
         ],
+        "responses": {
+          "200": {
+            "description": "No response"
+          }
+        }
+      }
+    },
+    "/api/restart_files": {
+      "post": {
+        "summary": "Resets files status, so they will be downloaded again.",
+        "description": "Resets files status, so they will be downloaded again.",
+        "tags": [
+          "pyLoad REST"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file_ids": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      }
+                    ],
+                    "description": "file id or list of file ids"
+                  }
+                },
+                "required": [
+                  "file_ids"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "No response"
@@ -2132,6 +2519,48 @@
             "description": "package id"
           }
         ],
+        "responses": {
+          "200": {
+            "description": "No response"
+          }
+        }
+      }
+    },
+    "/api/restart_packages": {
+      "post": {
+        "summary": "Restarts packages, resets every containing files.",
+        "description": "Restarts packages, resets every containing files.",
+        "tags": [
+          "pyLoad REST"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "package_ids": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      }
+                    ],
+                    "description": "package id or list of package ids"
+                  }
+                },
+                "required": [
+                  "package_ids"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "No response"

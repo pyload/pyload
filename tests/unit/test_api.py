@@ -35,6 +35,34 @@ def mock_core():
     # Make both names refer to the same mock so tests/assertions remain compatible.
     core.file_manager = MagicMock()
     core.files = core.file_manager
+
+    # Wire default delegations so bulk file manager calls forward to/from singular mock methods
+    core.file_manager.restart_files.side_effect = lambda fids: [core.file_manager.restart_file(fid) for fid in ([fids] if isinstance(fids, int) else fids)]
+    core.file_manager.restart_packages.side_effect = lambda pids: [core.file_manager.restart_package(pid) for pid in ([pids] if isinstance(pids, int) else pids)]
+    core.file_manager.set_packages_location.side_effect = lambda pids, dest: [core.file_manager.set_package_location(pid, dest) for pid in ([pids] if isinstance(pids, int) else pids)]
+    core.file_manager.recheck_packages.side_effect = lambda pids: [core.file_manager.recheck_package(pid) for pid in ([pids] if isinstance(pids, int) else pids)]
+
+    def _default_get_packages_data(pids):
+        pids = [pids] if isinstance(pids, int) else pids
+        res = {}
+        for pid in pids:
+            data = core.file_manager.get_package_data(pid)
+            if data:
+                res[pid] = data
+        return res
+
+    def _default_get_files_data(fids):
+        fids = [fids] if isinstance(fids, int) else fids
+        res = {}
+        for fid in fids:
+            data = core.file_manager.get_file_data(fid)
+            if data:
+                res[fid] = data
+        return res
+
+    core.file_manager.get_packages_data.side_effect = _default_get_packages_data
+    core.file_manager.get_files_data.side_effect = _default_get_files_data
+
     core.plugin_manager = MagicMock()
     core.addon_manager = MagicMock()
     core.account_manager = MagicMock()
@@ -271,6 +299,83 @@ class TestPackageManagement:
 
         mock_core.file_manager.set_package_location.assert_called_once_with(1, Destination.COLLECTOR)
 
+    def test_restart_packages_accepts_list_and_single_id(self, api, mock_core):
+        """restart_packages should handle both single int and list of ints."""
+        api.restart_packages([1, 2])
+        api.restart_packages(3)
+
+        assert mock_core.file_manager.restart_package.call_count == 3
+        mock_core.file_manager.restart_package.assert_has_calls([call(1), call(2), call(3)])
+
+    def test_move_packages_accepts_list_and_single_id(self, api, mock_core):
+        """move_packages should handle both single int and list of ints."""
+        api.move_packages(Destination.QUEUE, [1, 2])
+        api.move_packages(Destination.COLLECTOR, 3)
+
+        assert mock_core.file_manager.set_package_location.call_count == 3
+        mock_core.file_manager.set_package_location.assert_has_calls([
+            call(1, Destination.QUEUE),
+            call(2, Destination.QUEUE),
+            call(3, Destination.COLLECTOR),
+        ])
+
+    def test_push_and_pull_packages_to_queue(self, api, mock_core):
+        """push_packages_to_queue and pull_packages_from_queue should move packages."""
+        api.push_packages_to_queue([1, 2])
+        api.pull_packages_from_queue([3, 4])
+
+        mock_core.file_manager.set_package_location.assert_has_calls([
+            call(1, Destination.QUEUE),
+            call(2, Destination.QUEUE),
+            call(3, Destination.COLLECTOR),
+            call(4, Destination.COLLECTOR),
+        ])
+
+    def test_recheck_packages_accepts_list_and_single_id(self, api, mock_core):
+        """recheck_packages should trigger rechecks."""
+        api.recheck_packages([1, 2])
+        api.recheck_packages(3)
+
+        assert mock_core.file_manager.recheck_package.call_count == 3
+        mock_core.file_manager.recheck_package.assert_has_calls([call(1), call(2), call(3)])
+
+    def test_get_packages_data_accepts_list_and_single_id(self, api, mock_core):
+        """get_packages_data should return PackageData objects with links."""
+        mock_core.file_manager.get_package_data.side_effect = lambda pid: {
+            "id": pid,
+            "name": f"Test {pid}",
+            "folder": f"test{pid}",
+            "site": "",
+            "password": "",
+            "queue": 1,
+            "order": 0,
+            "links": {},
+        }
+        res_list = api.get_packages_data([1, 2])
+        res_single = api.get_packages_data(3)
+
+        assert len(res_list) == 2
+        assert res_list[0].pid == 1
+        assert res_list[1].pid == 2
+        assert len(res_single) == 1
+        assert res_single[0].pid == 3
+
+    def test_get_packages_info_accepts_list_and_single_id(self, api, mock_core):
+        """get_packages_info should return PackageData objects with fids."""
+        mock_core.file_manager.get_package_data.side_effect = lambda pid: {
+            "id": pid,
+            "name": f"Test {pid}",
+            "folder": f"test{pid}",
+            "site": "",
+            "password": "",
+            "queue": 1,
+            "order": 0,
+            "links": {10: {}},
+        }
+        res = api.get_packages_info([1, 2])
+        assert len(res) == 2
+        assert res[0].fids == [10]
+
 
 class TestFileManagement:
     """Test file management methods."""
@@ -325,6 +430,40 @@ class TestFileManagement:
         api.restart_file(1)
 
         mock_core.file_manager.restart_file.assert_called_once_with(1)
+
+    def test_restart_files_accepts_list_and_single_id(self, api, mock_core):
+        """restart_files should reset status for multiple files or single file."""
+        api.restart_files([1, 2])
+        api.restart_files(3)
+
+        assert mock_core.file_manager.restart_file.call_count == 3
+        mock_core.file_manager.restart_file.assert_has_calls([call(1), call(2), call(3)])
+
+    def test_get_files_data_accepts_list_and_single_id(self, api, mock_core):
+        """get_files_data should return FileData list for files."""
+        mock_core.file_manager.get_file_data.side_effect = lambda fid: {
+            fid: {
+                "id": fid,
+                "url": f"https://example.com/file{fid}.zip",
+                "name": f"file{fid}.zip",
+                "plugin": "plugin",
+                "size": 0,
+                "format_size": "0B",
+                "status": DownloadStatus.QUEUED,
+                "statusmsg": "",
+                "package": 1,
+                "error": "",
+                "order": 0,
+            }
+        }
+        res_list = api.get_files_data([1, 2])
+        res_single = api.get_files_data(3)
+
+        assert len(res_list) == 2
+        assert res_list[0].fid == 1
+        assert res_list[1].fid == 2
+        assert len(res_single) == 1
+        assert res_single[0].fid == 3
 
     def test_stop_downloads_stops_files(self, api, mock_core):
         """stop_downloads should stop specified files."""

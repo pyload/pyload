@@ -501,5 +501,147 @@ class TestQueryAndRetrieval:
             assert "links" in package
 
 
+class TestNewPluralBulkEndpoints:
+    """Test the new plural batch operations API endpoints."""
+
+    def test_push_and_pull_packages_to_queue(self, api_key, resilient_client):
+        """Test push_packages_to_queue and pull_packages_from_queue with list and single ID."""
+        # Create two packages in collector (dest=0)
+        p1 = resilient_client.post(
+            "/api/add_package",
+            json={"name": "Plural P1", "links": ["https://localhost/plural1.zip"], "dest": 0},
+            headers={API_KEY_HEADER: api_key}
+        ).json
+        p2 = resilient_client.post(
+            "/api/add_package",
+            json={"name": "Plural P2", "links": ["https://localhost/plural2.zip"], "dest": 0},
+            headers={API_KEY_HEADER: api_key}
+        ).json
+
+        # Push both packages to queue using a list
+        res = resilient_client.post(
+            "/api/push_packages_to_queue",
+            json={"package_ids": [int(p1), int(p2)]},
+            headers={API_KEY_HEADER: api_key}
+        )
+        assert res.status_code == 200
+
+        # Verify they are now in queue (dest=1)
+        res = resilient_client.get(
+            "/api/get_packages_data",
+            query_string={"package_ids": f"[{int(p1)}, {int(p2)}]"},
+            headers={API_KEY_HEADER: api_key}
+        )
+        assert res.status_code == 200
+        assert len(res.json) == 2
+        assert res.json[0]["dest"] == 1
+        assert res.json[1]["dest"] == 1
+
+        # Pull one back using a single ID
+        res = resilient_client.post(
+            "/api/pull_packages_from_queue",
+            json={"package_ids": int(p1)},
+            headers={API_KEY_HEADER: api_key}
+        )
+        assert res.status_code == 200
+
+        # Verify destination updated
+        res = resilient_client.get(
+            "/api/get_packages_info",
+            query_string={"package_ids": int(p1)},
+            headers={API_KEY_HEADER: api_key}
+        )
+        assert res.status_code == 200
+        assert len(res.json) == 1
+        assert res.json[0]["dest"] == 0
+
+        # Clean up
+        resilient_client.post(
+            "/api/delete_packages",
+            json={"package_ids": [int(p1), int(p2)]},
+            headers={API_KEY_HEADER: api_key}
+        )
+
+    def test_restart_files_and_get_files_data(self, api_key, resilient_client):
+        """Test restart_files and get_files_data with batch queries."""
+        # Create package with two files
+        p_res = resilient_client.post(
+            "/api/add_package",
+            json={
+                "name": "Plural Files Pkg",
+                "links": ["https://localhost/file_a.zip", "https://localhost/file_b.zip"],
+                "dest": 0
+            },
+            headers={API_KEY_HEADER: api_key}
+        )
+        pid = int(p_res.json)
+
+        # Get package data to find file IDs
+        res = resilient_client.get(
+            "/api/get_packages_data",
+            query_string={"package_ids": pid},
+            headers={API_KEY_HEADER: api_key}
+        )
+        assert res.status_code == 200
+        file_ids = [f["fid"] for f in res.json[0]["links"]]
+        assert len(file_ids) == 2
+
+        # Query file data using get_files_data with list
+        f_res = resilient_client.get(
+            "/api/get_files_data",
+            query_string={"file_ids": f"[{file_ids[0]}, {file_ids[1]}]"},
+            headers={API_KEY_HEADER: api_key}
+        )
+        assert f_res.status_code == 200
+        assert len(f_res.json) == 2
+        assert f_res.json[0]["fid"] == file_ids[0]
+        assert f_res.json[1]["fid"] == file_ids[1]
+
+        # Restart both files
+        restart_res = resilient_client.post(
+            "/api/restart_files",
+            json={"file_ids": file_ids},
+            headers={API_KEY_HEADER: api_key}
+        )
+        assert restart_res.status_code == 200
+
+        restarted_files_data = resilient_client.get(
+            "/api/get_files_data",
+            query_string={"file_ids": f"[{file_ids[0]}, {file_ids[1]}]"},
+            headers={API_KEY_HEADER: api_key}
+        )
+        assert restarted_files_data.status_code == 200
+        assert [file["name"] for file in restarted_files_data.json] == [
+            "httpslocalhostfile_a.zip",
+            "httpslocalhostfile_b.zip",
+        ]
+
+        # Restart packages using restart_packages
+        restart_p_res = resilient_client.post(
+            "/api/restart_packages",
+            json={"package_ids": pid},
+            headers={API_KEY_HEADER: api_key}
+        )
+        assert restart_p_res.status_code == 200
+
+        restarted_data = resilient_client.get(
+            "/api/get_files_data",
+            query_string={"file_ids": f"[{file_ids[0]}, {file_ids[1]}]"},
+            headers={API_KEY_HEADER: api_key}
+        )
+        assert restarted_data.status_code == 200
+        assert [file["name"] for file in restarted_data.json] == [
+            "httpslocalhostfile_a.zip",
+            "httpslocalhostfile_b.zip",
+        ]
+
+        # Clean up
+        resilient_client.post(
+            "/api/delete_packages",
+            json={"package_ids": pid},
+            headers={API_KEY_HEADER: api_key}
+        )
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

@@ -93,7 +93,7 @@ class OpenAPISpecificationGenerator:
             method_params.pop("self", None)
 
             if method_params:
-                if all(self._is_primitive_type(param_type.annotation) for param_type in method_params.values()):
+                if rest_method == "GET" or all(self._is_primitive_type(param_type.annotation) for param_type in method_params.values()):
                     query_params = self._build_request_with_query_params(docstring_lines, method_params)
                     operation.update({
                         "parameters": query_params,
