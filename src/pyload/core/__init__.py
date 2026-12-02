@@ -384,7 +384,7 @@ class Core:
             spec_path = pathlib.Path(f"{__file__[:last_index]}/openapi-generator/openapi.json")
             if spec_path.exists():
                 self.log.debug(f"Saving OpenAPI spec to: {spec_path}")
-                with open(spec_path, 'w') as f:
+                with open(spec_path, 'w', newline="\n") as f:
                     json.dump(openapi_spec, f, indent=2)
             else:
                 raise IOError("Unable to locate openapi.json file")
