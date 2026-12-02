@@ -205,7 +205,7 @@ class TestPackages:
         )
 
         assert response.status_code == 200
-        package_id = response.text
+        package_id = response.json
 
         # Get package data for dummy package
         response = resilient_client.get(
@@ -240,4 +240,3 @@ class TestPackages:
 
         assert response.status_code == 200
         assert response.json["folder"] == "users_root"
-
