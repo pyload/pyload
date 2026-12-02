@@ -1564,28 +1564,6 @@
         }
       }
     },
-    "/api/get_server_commit": {
-      "get": {
-        "summary": "pyLoad Core short commit hash.",
-        "description": "pyLoad Core short commit hash.",
-        "tags": [
-          "pyLoad REST"
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "string",
-                  "nullable": true
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/get_server_version": {
       "get": {
         "summary": "pyLoad Core version.",
