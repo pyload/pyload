@@ -59,7 +59,7 @@ class FileDatabaseMethods:
 
     @style.inner
     def _placeholders(self, seq):
-        return ",".join("?" * len(seq))
+        return ("?," * len(seq))[:-1]
 
     @style.queue
     def add_link(self, url, name, plugin, package):
