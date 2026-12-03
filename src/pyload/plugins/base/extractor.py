@@ -307,48 +307,49 @@ class BaseExtractor(BasePlugin):
 
         return True
 
-    def _validate_extracted_symlinks(self):
+    def _validate_extracted_symlinks(self, paths):
         """
-        Check extracted files for symlinks and validate their targets.
+        Check the extracted paths for symlinks and validate their targets.
         Removes malicious symlinks that point outside the destination directory.
         Allows safe symlinks that point within the destination.
         Called after extraction as a paranoid safety check.
+
+        Only the archive's own entries are checked: the destination can be a
+        shared folder that holds the user's own symlinks.
+
+        :param paths: Full paths of the extracted archive entries
         """
-        for root, dirs, files in os.walk(self.dest):
-            # Check both files and directories (dirs might include symlink-to-dirs)
-            for name in files + dirs:
-                path = os.path.join(root, name)
+        for path in paths:
+            # Skip if not a symlink
+            if not os.path.islink(path):
+                continue
 
-                # Skip if not a symlink
-                if not os.path.islink(path):
-                    continue
-
-                # Read the symlink target
+            # Read the symlink target
+            try:
+                target = os.readlink(path)
+            except (OSError, ValueError):
+                # If we can't read it, remove it to be safe
                 try:
-                    target = os.readlink(path)
-                except (OSError, ValueError):
-                    # If we can't read it, remove it to be safe
-                    try:
-                        os.unlink(path)
-                    except OSError:
-                        pass
-                    continue
+                    os.unlink(path)
+                except OSError:
+                    pass
+                continue
 
-                # Get the symlink's relative path in the destination
-                symlink_rel_path = os.path.relpath(path, self.dest)
+            # Get the symlink's relative path in the destination
+            symlink_rel_path = os.path.relpath(path, self.dest)
 
-                # Validate the symlink target
+            # Validate the symlink target
+            try:
+                self._validate_symlink_target(symlink_rel_path, target, self.dest)
+            except ArchiveError:
+                # Remove the malicious symlink
                 try:
-                    self._validate_symlink_target(symlink_rel_path, target, self.dest)
-                except ArchiveError:
-                    # Remove the malicious symlink
-                    try:
-                        os.unlink(path)
-                        self.log_warning(f"Removed malicious symlink: {symlink_rel_path}")
-                    except OSError:
-                        pass
-                    # Re-raise to alert about the attack attempt
-                    raise
+                    os.unlink(path)
+                    self.log_warning(f"Removed malicious symlink: {symlink_rel_path}")
+                except OSError:
+                    pass
+                # Re-raise to alert about the attack attempt
+                raise
 
     def _get_free_space(self):
         """
