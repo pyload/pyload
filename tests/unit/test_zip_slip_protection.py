@@ -408,6 +408,29 @@ class TestPathTraversalProtection(unittest.TestCase):
         exception_msg = str(ctx.exception).lower()
         self.assertTrue("absolute" in exception_msg or "invalid" in exception_msg)
 
+    @unittest.skipUnless(SYMLINKS_SUPPORTED, "Symlinks not supported on this system")
+    def test_extracted_symlink_check_leaves_other_links_alone(self):
+        """Symlinks not listed among extracted paths must not be checked."""
+        link_path = os.path.join(self.temp_dir, "my-link")
+        os.symlink(os.path.join(self.temp_dir, "..", "outside"), link_path)
+
+        self.extractor._validate_extracted_symlinks(
+            [os.path.join(self.temp_dir, "a.txt")]
+        )
+
+        self.assertTrue(os.path.islink(link_path))
+
+    @unittest.skipUnless(SYMLINKS_SUPPORTED, "Symlinks not supported on this system")
+    def test_extracted_malicious_symlink_is_removed(self):
+        """Malicious symlinks among extracted paths must be removed and rejected."""
+        link_path = os.path.join(self.temp_dir, "archive-link")
+        os.symlink(os.path.join(self.temp_dir, "..", "outside"), link_path)
+
+        with self.assertRaises(ArchiveError):
+            self.extractor._validate_extracted_symlinks([link_path])
+
+        self.assertFalse(os.path.lexists(link_path))
+
 
 class TestTarSymlinkProtection(unittest.TestCase):
     """Test symlink protection in TAR extractor"""

@@ -216,7 +216,9 @@ class SevenZip(BaseExtractor):
             raise ArchiveError(self._("Process return code: {}").format(p.returncode))
 
         # Post-extraction paranoid check: validate any symlinks that were created
-        self._validate_extracted_symlinks()
+        self._validate_extracted_symlinks(
+            [entry["full_path"] for entry in archive_info]
+        )
 
         return self.list(password)
 
