@@ -332,8 +332,8 @@ class BaseExtractor(BasePlugin):
                     pass
                 continue
 
-                # Get the symlink's relative path in the destination
-                symlink_rel_path = os.path.relpath(path, self.dest)
+            # Get the symlink's relative path in the destination
+            symlink_rel_path = os.path.relpath(path, self.dest)
 
             # Validate the symlink target
             try:
