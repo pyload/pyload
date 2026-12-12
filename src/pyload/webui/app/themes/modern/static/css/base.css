@@ -306,7 +306,6 @@ fieldset[disabled] .btn {
   cursor: grab;
   opacity: 0.5;
   margin-right: 6px;
-  vertical-align: middle;
 }
 
 .package-drag-handle:hover, .child-drag-handle:hover {
