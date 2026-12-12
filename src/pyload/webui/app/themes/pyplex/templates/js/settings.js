@@ -284,15 +284,13 @@ class SettingsUI {
             </tr>`);
             $table.append($row);
             $('#client_reset_yesno').on('change', (event) => {
-              localStorage.setItem("ui.reset_yesno", event.target.checked);
+              sessionStorage.setItem("ui.reset_yesno", event.target.checked);
             });
             const $checkbox = $('#client_reset_yesno');
-            if (sessionStorage.getItem('yesNoSettings') === null) {
-              $checkbox.prop('checked', true);
-              $checkbox.prop('disabled', true);
+            if (localStorage.getItem('yesNoSettings') === null) {
+              $checkbox.prop('checked', true).prop('disabled', true);
             } else {
-              $checkbox.prop('checked', false);
-              $checkbox.prop('disabled', false);
+              $checkbox.prop('checked', false).prop('disabled', false);
             }
           }
         }
@@ -308,11 +306,11 @@ class SettingsUI {
       contentType: 'application/json',
       data: JSON.stringify({category: category, config: formToObject(`#${category}_form`)}),
       success: () => {
-        if (localStorage.getItem('ui.reset_yesno') === 'true') {
-          sessionStorage.removeItem('yesNoSettings');
+        if (sessionStorage.getItem('ui.reset_yesno') === 'true') {
+          localStorage.removeItem('yesNoSettings');
         }
-        $('#client_reset_yesno').prop('checked', false);
-        localStorage.removeItem("ui.reset_yesno");
+        $('#client_reset_yesno').prop('checked', true).prop('disabled', true);
+        sessionStorage.removeItem("ui.reset_yesno");
         uiHandler.indicateSuccess("{{_('Settings saved')}}");
       }
     }).fail(() => {
