@@ -595,10 +595,10 @@ class UIHandler {
     mdtoast(`${message}.`, { position: "bottom center", type: "info", duration: duration });
   }
 
-  yesNoDialog(question, callback) {
-    const callStack = (new Error().stack).split('\n');
-    const callerId = callStack[1].split('/').at(-1)
-    const yesNoSettings = JSON.parse(sessionStorage.getItem('yesNoSettings') || "{}");
+  yesNoDialog(question, callback, key = null) {
+    // Stable, browser-independent key (Error.stack differs between browsers)
+    const callerId = key || question;
+    const yesNoSettings = JSON.parse(localStorage.getItem('yesNoSettings') || "{}");
     const storedAnswer = yesNoSettings[callerId];
     if (storedAnswer === undefined) {
       const visibleModals = $('.modal.in');
@@ -626,9 +626,9 @@ class UIHandler {
           modalHeader.text(originalTitle);
           modalBody.html(originalBody);
           modalFooter.removeClass('hidden');
-          if (dontAskAgain) {
-            yesNoSettings[callerId] = answer;
-            sessionStorage.setItem("yesNoSettings", JSON.stringify(yesNoSettings));
+          if (dontAskAgain && answer) {
+            yesNoSettings[callerId] = true;
+            localStorage.setItem("yesNoSettings", JSON.stringify(yesNoSettings));
           }
           callback(answer);
         });
@@ -641,9 +641,9 @@ class UIHandler {
           const answer = $(event.target).attr("id") === "okButton";
           const dontAskAgain = $('#dontAskAgain').is(':checked');
           $('#yesno_box').modal('hide');
-          if (dontAskAgain) {
-            yesNoSettings[callerId] = answer;
-            sessionStorage.setItem("yesNoSettings", JSON.stringify(yesNoSettings));
+          if (dontAskAgain && answer) {
+            yesNoSettings[callerId] = true;
+            localStorage.setItem("yesNoSettings", JSON.stringify(yesNoSettings));
           }
           callback(answer);
         });

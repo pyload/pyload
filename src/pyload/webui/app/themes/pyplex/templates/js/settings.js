@@ -287,7 +287,7 @@ class SettingsUI {
               localStorage.setItem("ui.reset_yesno", event.target.checked);
             });
             const $checkbox = $('#client_reset_yesno');
-            if (sessionStorage.getItem('yesNoSettings') === null) {
+            if (localStorage.getItem('yesNoSettings') === null) {
               $checkbox.prop('checked', true);
               $checkbox.prop('disabled', true);
             } else {
@@ -309,7 +309,7 @@ class SettingsUI {
       data: JSON.stringify({category: category, config: formToObject(`#${category}_form`)}),
       success: () => {
         if (localStorage.getItem('ui.reset_yesno') === 'true') {
-          sessionStorage.removeItem('yesNoSettings');
+          localStorage.removeItem('yesNoSettings');
         }
         $('#client_reset_yesno').prop('checked', false);
         localStorage.removeItem("ui.reset_yesno");
