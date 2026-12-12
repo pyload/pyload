@@ -30,7 +30,7 @@ class PackageUI {
     }
 
     $packageList.sortable({
-      handle: ".progress",
+      handle: ".package-drag-handle, .progress",
       axis: "y",
       cursor: "grabbing",
       start(event, ui) {
@@ -139,6 +139,7 @@ class Package {
     $(imgs[8]).click((e) => this.extractPackage(e));
     {% endif %}
 
+    $(this.ele).find('.package-drag-handle').click((e) => e.stopPropagation());
     $(this.ele).find('.packagename').click(() => this.toggle());
   }
 

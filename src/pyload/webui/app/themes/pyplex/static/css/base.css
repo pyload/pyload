@@ -498,3 +498,18 @@ fieldset[disabled] .btn {
 .mdtoast .mdt-message {
   text-align: center;
 }
+
+.package-drag-handle {
+  cursor: grab;
+  opacity: 0.5;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.package-drag-handle:hover {
+  opacity: 1;
+}
+
+.package-drag-handle:active {
+  cursor: grabbing;
+}
