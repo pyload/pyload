@@ -30,7 +30,7 @@ class PackageUI {
     }
 
     $packageList.sortable({
-      handle: ".progress",
+      handle: ".package-drag-handle, .progress",
       axis: "y",
       cursor: "grabbing",
       start(event, ui) {
@@ -139,6 +139,7 @@ class Package {
     $(imgs[8]).click((e) => this.extractPackage(e));
     {% endif %}
 
+    $(this.ele).find('.package-drag-handle').click((e) => e.stopPropagation());
     $(this.ele).find('.packagename').click(() => this.toggle());
   }
 
@@ -165,6 +166,12 @@ class Package {
       const $li = $("<li>").css("margin-left", 0).data("lid", link.fid);
 
       const $firstRow = $('<div>').append(
+        // Drag handle
+        $('<i>', {
+          class: 'child-drag-handle glyphicon glyphicon-option-vertical',
+          title: "{{ _('Drag to reorder') }}",
+          'aria-hidden': 'true'
+        }),
         // Icon
         $('<span>', {
           class: `child_status`
