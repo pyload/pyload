@@ -302,17 +302,17 @@ fieldset[disabled] .btn {
   text-align: center;
 }
 
-.package-drag-handle {
+.package-drag-handle, .child-drag-handle {
   cursor: grab;
   opacity: 0.5;
   margin-right: 6px;
   vertical-align: middle;
 }
 
-.package-drag-handle:hover {
+.package-drag-handle:hover, .child-drag-handle:hover {
   opacity: 1;
 }
 
-.package-drag-handle:active {
+.package-drag-handle:active, .child-drag-handle:active {
   cursor: grabbing;
 }

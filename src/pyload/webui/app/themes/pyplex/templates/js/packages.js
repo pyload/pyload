@@ -166,6 +166,12 @@ class Package {
       const $li = $("<li>").css("margin-left", 0).data("lid", link.fid);
 
       const $firstRow = $('<div>').append(
+        // Drag handle
+        $('<i>', {
+          class: 'child-drag-handle glyphicon glyphicon-option-vertical',
+          title: "{{ _('Drag to reorder') }}",
+          'aria-hidden': 'true'
+        }),
         // Icon
         $('<span>', {
           class: `child_status`
