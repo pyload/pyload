@@ -596,9 +596,11 @@ class UIHandler {
   }
 
   yesNoDialog(question, callback) {
-    const callStack = (new Error().stack).split('\n');
-    const callerId = callStack[1].split('/').at(-1)
-    const yesNoSettings = JSON.parse(sessionStorage.getItem('yesNoSettings') || "{}");
+    const callStack = (new Error().stack || '').split('\n').map(frame => frame.trim()).filter(Boolean);
+    const dialogFrameIndex = callStack.findIndex(frame => /\byesNoDialog\b/.test(frame));
+    const callerFrame = dialogFrameIndex >= 0 ? callStack[dialogFrameIndex + 1] || "" : "";
+    const callerId = callerFrame.split("/").at(-1).trim();
+    const yesNoSettings = JSON.parse(localStorage.getItem('yesNoSettings') || "{}");
     const storedAnswer = yesNoSettings[callerId];
     if (storedAnswer === undefined) {
       const visibleModals = $('.modal.in');
@@ -616,8 +618,8 @@ class UIHandler {
         modalBody.html(
           '<p>' + question + '</p>' +
           `<div style="margin-bottom: 25px;"><input type="checkbox" id="dontAskAgain2"><label for="dontAskAgain2" style="font-weight: normal; margin-left: 4px; user-select: none;">{{_("Don't ask again")}}</label></div>` +
-          '<button type="button" class="btn btn-primary" style="float: right" id="okButton">{{_("Ok")}}</button>' +
-          '<button type="button" class="btn btn-warning" style="margin-right: 5px; float: right" id="cancelButton">{{_("Cancel")}}</button>'
+          '<button type="button" class="btn btn-primary" style="float: right" id="okButton">{{_("Yes")}}</button>' +
+          '<button type="button" class="btn btn-warning" style="margin-right: 5px; float: right" id="cancelButton">{{_("No")}}</button>'
         );
 
         modalBody.one('click', '#okButton, #cancelButton', (event) => {
@@ -628,7 +630,7 @@ class UIHandler {
           modalFooter.removeClass('hidden');
           if (dontAskAgain) {
             yesNoSettings[callerId] = answer;
-            sessionStorage.setItem("yesNoSettings", JSON.stringify(yesNoSettings));
+            localStorage.setItem("yesNoSettings", JSON.stringify(yesNoSettings));
           }
           callback(answer);
         });
@@ -643,7 +645,7 @@ class UIHandler {
           $('#yesno_box').modal('hide');
           if (dontAskAgain) {
             yesNoSettings[callerId] = answer;
-            sessionStorage.setItem("yesNoSettings", JSON.stringify(yesNoSettings));
+            localStorage.setItem("yesNoSettings", JSON.stringify(yesNoSettings));
           }
           callback(answer);
         });
