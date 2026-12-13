@@ -78,7 +78,7 @@ class DdownloadCom(XFSAccount):
         pyfile.plugin = self
 
         self.captcha = Turnstile(pyfile)
-        captcha_key = self.captcha.detect_key(self.data)
+        captcha_key = self.captcha.detect_key()
         if captcha_key:
             inputs["cf-turnstile-response"] = self.captcha.challenge(captcha_key)
 
