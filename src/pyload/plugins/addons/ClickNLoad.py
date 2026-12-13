@@ -15,7 +15,7 @@ from ..base.addon import BaseAddon, threaded
 class ClickNLoad(BaseAddon):
     __name__ = "ClickNLoad"
     __type__ = "addon"
-    __version__ = "0.66"
+    __version__ = "0.67"
     __status__ = "testing"
 
     __config__ = [
@@ -42,67 +42,78 @@ class ClickNLoad(BaseAddon):
         self.do_exit = False
         self.exit_done = threading.Event()
         self.backend_found = threading.Event()
+        self.web_addr = None
+        self.web_af = None
 
-        self.pyload.scheduler.add_job(5, self._find_backend, threaded=False)
-
-    @threaded
     def _find_backend(self):
-        if self.pyload.config.get("webui", "enabled"):
-            web_host = self.pyload.config.get("webui", "host")
-            web_port = self.pyload.config.get("webui", "port")
-            if web_host == "0.0.0.0":
-                web_host = "127.0.0.1"
-            elif web_host == "::":
-                web_host = "::1"
+        if not self.pyload.config.get("webui", "enabled"):
+            return False
+
+        web_host = self.pyload.config.get("webui", "host")
+        web_port = self.pyload.config.get("webui", "port")
+        if web_host == "0.0.0.0":
+            web_host = "127.0.0.1"
+        elif web_host == "::":
+            web_host = "::1"
+
+        try:
+            addrinfo = socket.getaddrinfo(
+                web_host, web_port, socket.AF_UNSPEC,
+                socket.SOCK_STREAM, 0, socket.AI_PASSIVE,
+            )
+        except socket.gaierror:
+            self.log_error(
+                self._("Could not resolve backend server, ClickNLoad cannot start")
+            )
+            return False
+
+        for addr in addrinfo:
+            test_socket = socket.socket(addr[0], socket.SOCK_STREAM)
+            test_socket.settimeout(1)
 
             try:
-                addrinfo = socket.getaddrinfo(
-                    web_host, web_port, socket.AF_UNSPEC,
-                    socket.SOCK_STREAM, 0, socket.AI_PASSIVE,
-                )
-            except socket.gaierror:
-                self.log_error(
-                    self._("Could not resolve backend server, ClickNLoad cannot start")
-                )
-                return
-
-            for addr in addrinfo:
-                test_socket = socket.socket(addr[0], socket.SOCK_STREAM)
-                test_socket.settimeout(1)
-
-                try:
-                    test_socket.connect(addr[4])
-
-                except socket.error:
-                    continue
-
+                test_socket.connect(addr[4])
                 test_socket.shutdown(socket.SHUT_WR)
-                self.web_addr = addr[4]
-                self.web_af = addr[0]
+            except socket.error:
+                continue
+            finally:
+                test_socket.close()
 
-                #: save backend address for later use
-                g.web_addr = addr[4][0]
+            self.web_addr = addr[4]
+            self.web_af = addr[0]
 
-                self.log_debug(
-                    self._("Backend found on {}://{}:{}").format(
-                        "https" if self.pyload.webserver.use_ssl else "http",
-                        f"[{self.web_addr[0]}]" if ":" in self.web_addr[0] else self.web_addr[0],
-                        self.web_addr[1]
-                    )
+            #: save backend address for later use
+            g.web_addr = addr[4][0]
+
+            self.log_debug(
+                self._("Backend found on {}://{}:{}").format(
+                    "https" if self.pyload.webserver.use_ssl else "http",
+                    f"[{self.web_addr[0]}]" if ":" in self.web_addr[0] else self.web_addr[0],
+                    self.web_addr[1],
                 )
-                self.backend_found.set()
-                break
+            )
+            self.backend_found.set()
+            return True
 
-            else:
-                self.log_error(
-                    self._("Could not connect to backend server, ClickNLoad cannot start")
-                )
+        return False
 
     @threaded
-    def _activate(self):
-        self.backend_found.wait(20)
-        if self.backend_found.is_set():
-            self.proxy()
+    def _activate(self, timeout=60, retry_interval=2):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.do_exit or self.pyload.exiting:
+                return
+
+            if self._find_backend():
+                self.proxy()
+                return
+
+            time.sleep(retry_interval)
+
+        if not (self.do_exit or self.pyload.exiting):
+            self.log_error(
+                self._("Could not connect to backend server, ClickNLoad cannot start")
+            )
 
     def activate(self):
         if not self.pyload.config.get("webui", "enabled"):
@@ -111,6 +122,7 @@ class ClickNLoad(BaseAddon):
             )
             return
 
+        self.do_exit = False
         self._activate()
 
     def deactivate(self):
@@ -142,13 +154,13 @@ class ClickNLoad(BaseAddon):
                 )
 
     @threaded
-    def _forward(self, source, destination, finished_event=None, recv_timeout=None, buffering=1024):
+    def _forward(self, source, destination, stop_event=None, finished_event=None, recv_timeout=1.0, buffering=4096):
         """
         Forward data from one socket to another
         """
         source.settimeout(recv_timeout)
         try:
-            while True:
+            while not (stop_event and stop_event.is_set()):
                 try:
                     data = source.recv(buffering)
                     if not data:  # Peer closed the connection cleanly
@@ -156,23 +168,20 @@ class ClickNLoad(BaseAddon):
 
                     try:
                         destination.sendall(data)
-                    except (ConnectionResetError, BrokenPipeError, OSError) as e:
+                    except (ConnectionResetError, BrokenPipeError, OSError):
                         break
 
-                except (ConnectionResetError, BrokenPipeError, OSError) as e:
+                except socket.timeout:
+                    if stop_event and stop_event.is_set():
+                        break
+                    continue
+
+                except (ConnectionResetError, BrokenPipeError, OSError):
                     break
 
         finally:
-            for sock in (source, destination):
-                if sock:
-                    #  Graceful shutdown
-                    try:
-                        sock.shutdown(socket.SHUT_RDWR)
-                    except OSError:
-                        pass  # Socket may already be closed
-
-        if finished_event:
-            finished_event.set()
+            if finished_event:
+                finished_event.set()
 
     @lock
     @threaded
@@ -182,20 +191,28 @@ class ClickNLoad(BaseAddon):
 
         e1 = threading.Event()
         e2 = threading.Event()
-        self._forward(client_socket, backend_socket, recv_timeout=0.75, finished_event=e1)
-        self._forward(backend_socket, client_socket, recv_timeout=0.75, finished_event=e2)
+        self._forward(client_socket, backend_socket, stop_event=e2, finished_event=e1, recv_timeout=0.5)
+        self._forward(backend_socket, client_socket, stop_event=e1, finished_event=e2, recv_timeout=0.5)
 
-        # Wait for both directions to finish
-        e1.wait()
-        e2.wait()
+        # Wait for backend response to finish (up to 30 seconds)
+        e2.wait(30.0)
+        e2.set()
+        e1.wait(2.0)
 
         if queue:
             new_ids = set(pack.pid for pack in self.pyload.api.get_collector())
             for id in new_ids - old_ids:
                 self.pyload.api.push_to_queue(id)
 
-        backend_socket.close()
-        client_socket.close()
+        for sock in (backend_socket, client_socket):
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                sock.close()
+            except OSError:
+                pass
 
     @threaded
     def proxy(self):

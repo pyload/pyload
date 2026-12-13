@@ -13,10 +13,9 @@ import secrets
 import time
 from enum import IntFlag
 from threading import RLock
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Union
 from urllib.parse import urlparse
 
-import flask
 from werkzeug.utils import secure_filename
 
 from pyload import PKGDIR
@@ -236,74 +235,54 @@ class Api:
         :param value: new config value
         :param section: 'plugin' or 'core'
         """
+        # Reject newlines or control characters early
+        if isinstance(value, str) and ("\r" in value or "\n" in value or "\0" in value):
+            self.pyload.log.error(
+                self._("Config value for {}/{} cannot contain newline or control characters").format(
+                    category, option
+                )
+            )
+            return
+
+        if isinstance(value, list) and any(
+            isinstance(x, str) and ("\r" in x or "\n" in x or "\0" in x) for x in value
+        ):
+            self.pyload.log.error(
+                self._("Config list item for {}/{} cannot contain newline or control characters").format(
+                    category, option
+                )
+            )
+            return
+
         try:
-            try:
-                user_info = flask.g.user_info
-            except AttributeError:
-                user_info = flask.session
+            if section == "core":
+                if category == "general" and option == "storage_folder":
+                    # Forbid setting the download folder inside dangerous locations
+                    blocked_dirs = [PKGDIR, self.pyload.userdir]
+                    if any(fs.is_within_directory(d, value) for d in blocked_dirs):
+                        return
 
-        # Attempt to access outside an active Flask request
-        except RuntimeError:
-            user_info = {"role": Role.ADMIN}
-        is_admin = user_info.get("role") == Role.ADMIN
+                self.pyload.config.set(category, option, value)
 
-        ADMIN_ONLY_CORE_OPTIONS = {
-            ("general", "ssl_verify"),
-            ("general", "storage_folder"),
-            ("log", "syslog_host"),
-            ("log", "syslog_port"),
-            ("proxy", "enabled"),
-            ("proxy", "host"),
-            ("proxy", "password"),
-            ("proxy", "socks_resolve_dns"),
-            ("proxy", "type"),
-            ("proxy", "username"),
-            ("reconnect", "script"),
-            ("webui", "allow_iframe"),
-            ("webui", "host"),
-            ("webui", "ssl_certfile"),
-            ("webui", "ssl_keyfile"),
-            ("webui", "ssl_certchain"),
-            ("webui", "trusted_proxies"),
-            ("webui", "use_ssl"),
-        }
+                if category == "download" and option in (
+                    "limit_speed",
+                    "max_speed",
+                ):  #: not such a nice method to update the limit
+                    self.pyload.request_factory.update_bucket()
 
-        ADMIN_ONLY_PLUGIN_OPTIONS = {
-            ("AntiVirus", "avfile"),
-            ("AntiVirus", "avargs"),
-        }
+            elif section == "plugin":
+                self.pyload.config.set_plugin(category, option, value)
 
-        if section == "core":
-            if category == "general" and option == "storage_folder":
-                # Forbid setting the download folder inside dangerous locations
-                blocked_dirs = [PKGDIR, self.pyload.userdir]
-                if any(fs.is_within_directory(d, value) for d in blocked_dirs):
-                    return
-
-            # Require ADMIN role for security-critical settings
-            if (category, option) in ADMIN_ONLY_CORE_OPTIONS and not is_admin:
-                self.pyload.log.error(self._("Writing config value {}/{} requires Admin role").format(category, option))
-                return
-
-            self.pyload.config.set(category, option, value)
-
-            if category == "download" and option in (
-                "limit_speed",
-                "max_speed",
-            ):  #: not such a nice method to update the limit
-                self.pyload.request_factory.update_bucket()
-
-        elif section == "plugin":
-            # Require ADMIN role for security-critical settings
-            if (category, option) in ADMIN_ONLY_PLUGIN_OPTIONS and not is_admin:
-                self.pyload.log.error(self._("Writing config value {}/{} requires Admin role").format(category, option))
-                return
-
-            self.pyload.config.set_plugin(category, option, value)
-
-        self.pyload.addon_manager.dispatch_event(
-            "config_changed", category, option, value, section
-        )
+            self.pyload.addon_manager.dispatch_event(
+                "config_changed", category, option, value, section
+            )
+        except ValueError as exc:
+            self.pyload.log.error(
+                self._("Failed to set config value {}/{}: {}").format(
+                    category, option, exc
+                )
+            )
+            return
 
     @legacy("getConfig")
     @permission(Perms.SETTINGS)
@@ -750,6 +729,35 @@ class Api:
         data = self.pyload.plugin_manager.parse_urls(links)
         self.pyload.thread_manager.create_result_thread(data, True)
 
+    @permission(Perms.LIST)
+    @get
+    def get_packages_data(self, package_ids: Union[int, list[int]]) -> list[PackageData]:
+        """
+        Returns complete information about packages, and included files.
+
+        :param package_ids: package id or list of package ids
+        :return: list of `PackageData` with .links attribute
+        """
+        if isinstance(package_ids, int):
+            package_ids = [package_ids]
+        packages = self.pyload.files.get_packages_data(package_ids)
+        result = []
+        for pid in package_ids:
+            data = packages.get(pid)
+            if data:
+                pdata = PackageData(
+                    pid=data["id"],
+                    name=data["name"],
+                    folder=data["folder"],
+                    site=data["site"],
+                    password=data["password"],
+                    dest=data["queue"],
+                    order=data["order"],
+                    links=[self._convert_py_file(x) for x in data["links"].values()],
+                )
+                result.append(pdata)
+        return result
+
     @legacy("getPackageData")
     @permission(Perms.LIST)
     @get
@@ -760,23 +768,40 @@ class Api:
         :param package_id: package id
         :return: `PackageData` with .links attribute
         """
-        data = self.pyload.files.get_package_data(int(package_id))
-
-        if not data:
+        packages = self.get_packages_data(package_id)
+        if not packages:
             raise PackageDoesNotExists(package_id)
+        return packages[0]
 
-        pdata = PackageData(
-            pid=data["id"],
-            name=data["name"],
-            folder=data["folder"],
-            site=data["site"],
-            password=data["password"],
-            dest=data["queue"],
-            order=data["order"],
-            links=[self._convert_py_file(x) for x in data["links"].values()],
-        )
+    @permission(Perms.LIST)
+    @get
+    def get_packages_info(self, package_ids: Union[int, list[int]]) -> list[PackageData]:
+        """
+        Returns information about packages, without detailed information about containing
+        files.
 
-        return pdata
+        :param package_ids: package id or list of package ids
+        :return: list of `PackageData` with .fids attribute
+        """
+        if isinstance(package_ids, int):
+            package_ids = [package_ids]
+        packages = self.pyload.files.get_packages_data(package_ids)
+        result = []
+        for pid in package_ids:
+            data = packages.get(pid)
+            if data:
+                pdata = PackageData(
+                    pid=data["id"],
+                    name=data["name"],
+                    folder=data["folder"],
+                    site=data["site"],
+                    password=data["password"],
+                    dest=data["queue"],
+                    order=data["order"],
+                    fids=[int(x) for x in data["links"]],
+                )
+                result.append(pdata)
+        return result
 
     @legacy("getPackageInfo")
     @permission(Perms.LIST)
@@ -789,23 +814,29 @@ class Api:
         :param package_id: package id
         :return: `PackageData` with .fid attribute
         """
-        data = self.pyload.files.get_package_data(int(package_id))
-
-        if not data:
+        packages = self.get_packages_info(package_id)
+        if not packages:
             raise PackageDoesNotExists(package_id)
+        return packages[0]
 
-        pdata = PackageData(
-            pid=data["id"],
-            name=data["name"],
-            folder=data["folder"],
-            site=data["site"],
-            password=data["password"],
-            dest=data["queue"],
-            order=data["order"],
-            fids=[int(x) for x in data["links"]],
-        )
+    @permission(Perms.LIST)
+    @get
+    def get_files_data(self, file_ids: Union[int, list[int]]) -> list[FileData]:
+        """
+        Get complete information about specific files.
 
-        return pdata
+        :param file_ids: file id or list of file ids
+        :return: list of `FileData`
+        """
+        if isinstance(file_ids, int):
+            file_ids = [file_ids]
+        infos = self.pyload.files.get_files_data(file_ids)
+        result = []
+        for fid in file_ids:
+            if fid in infos:
+                fileinfo = list(infos[fid].values())[0] if isinstance(infos[fid], dict) and list(infos[fid].keys()) == [fid] else infos[fid]
+                result.append(self._convert_py_file(fileinfo))
+        return result
 
     @legacy("getFileData")
     @permission(Perms.LIST)
@@ -817,23 +848,22 @@ class Api:
         :param file_id: file id
         :return: `FileData`
         """
-        info = self.pyload.files.get_file_data(int(file_id))
-        if not info:
+        files = self.get_files_data(file_id)
+        if not files:
             raise FileDoesNotExists(file_id)
-
-        fileinfo = list(info.values())[0]
-        fdata = self._convert_py_file(fileinfo)
-        return fdata
+        return files[0]
 
     @legacy("deleteFiles")
     @permission(Perms.DELETE)
     @post
-    def delete_files(self, file_ids: list[int]) -> None:
+    def delete_files(self, file_ids: Union[int, list[int]]) -> None:
         """
         Deletes several file entries from pyload.
 
         :param file_ids: list of file ids
         """
+        if isinstance(file_ids, int):
+            file_ids = [file_ids]
         for file_id in file_ids:
             self.pyload.files.delete_link(int(file_id))
 
@@ -842,12 +872,14 @@ class Api:
     @legacy("deletePackages")
     @permission(Perms.DELETE)
     @post
-    def delete_packages(self, package_ids: list[int]) -> None:
+    def delete_packages(self, package_ids: Union[int, list[int]]) -> None:
         """
         Deletes packages and containing links.
 
         :param package_ids: list of package ids
         """
+        if isinstance(package_ids, int):
+            package_ids = [package_ids]
         for package_id in package_ids:
             self.pyload.files.delete_package(int(package_id))
 
@@ -981,6 +1013,16 @@ class Api:
         )
         self.pyload.files.save()
 
+    @permission(Perms.MODIFY)
+    @post
+    def push_packages_to_queue(self, package_ids: Union[int, list[int]]) -> None:
+        """
+        Moves packages from Collector to Queue.
+
+        :param package_ids: package id or list of package ids
+        """
+        self.move_packages(Destination.QUEUE, package_ids)
+
     @legacy("pushToQueue")
     @permission(Perms.MODIFY)
     @post
@@ -990,7 +1032,17 @@ class Api:
 
         :param package_id: package id
         """
-        self.pyload.files.set_package_location(package_id, Destination.QUEUE)
+        self.push_packages_to_queue(package_id)
+
+    @permission(Perms.MODIFY)
+    @post
+    def pull_packages_from_queue(self, package_ids: Union[int, list[int]]) -> None:
+        """
+        Moves packages from Queue to Collector.
+
+        :param package_ids: package id or list of package ids
+        """
+        self.move_packages(Destination.COLLECTOR, package_ids)
 
     @legacy("pullFromQueue")
     @permission(Perms.MODIFY)
@@ -1001,7 +1053,19 @@ class Api:
 
         :param package_id: package id
         """
-        self.pyload.files.set_package_location(package_id, Destination.COLLECTOR)
+        self.pull_packages_from_queue(package_id)
+
+    @permission(Perms.MODIFY)
+    @post
+    def restart_packages(self, package_ids: Union[int, list[int]]) -> None:
+        """
+        Restarts packages, resets every containing files.
+
+        :param package_ids: package id or list of package ids
+        """
+        if isinstance(package_ids, int):
+            package_ids = [package_ids]
+        self.pyload.files.restart_packages(package_ids)
 
     @legacy("restartPackage")
     @permission(Perms.MODIFY)
@@ -1012,7 +1076,19 @@ class Api:
 
         :param package_id: package id
         """
-        self.pyload.files.restart_package(int(package_id))
+        self.restart_packages(package_id)
+
+    @permission(Perms.MODIFY)
+    @post
+    def restart_files(self, file_ids: Union[int, list[int]]) -> None:
+        """
+        Resets files status, so they will be downloaded again.
+
+        :param file_ids: file id or list of file ids
+        """
+        if isinstance(file_ids, int):
+            file_ids = [file_ids]
+        self.pyload.files.restart_files(file_ids)
 
     @legacy("restartFile")
     @permission(Perms.MODIFY)
@@ -1021,9 +1097,21 @@ class Api:
         """
         Resets file status, so it will be downloaded again.
 
-        :param file_id:  file id
+        :param file_id: file id
         """
-        self.pyload.files.restart_file(int(file_id))
+        self.restart_files(file_id)
+
+    @permission(Perms.MODIFY)
+    @post
+    def recheck_packages(self, package_ids: Union[int, list[int]]) -> None:
+        """
+        Probes online status of all files in multiple packages.
+
+        :param package_ids: package id or list of package ids
+        """
+        if isinstance(package_ids, int):
+            package_ids = [package_ids]
+        self.pyload.files.recheck_packages(package_ids)
 
     @legacy("recheckPackage")
     @permission(Perms.MODIFY)
@@ -1033,10 +1121,9 @@ class Api:
         Probes online status of all files in a package, also a default action when
         package is added.
 
-        :param package_id:
-        :return:
+        :param package_id: package id
         """
-        self.pyload.files.recheck_package(int(package_id))
+        self.recheck_packages(package_id)
 
     @legacy("stopAllDownloads")
     @permission(Perms.MODIFY)
@@ -1078,6 +1165,24 @@ class Api:
         pack.name = name
         pack.sync()
 
+    @permission(Perms.MODIFY)
+    @post
+    def move_packages(self, destination: Destination, package_ids: Union[int, list[int]]) -> None:
+        """
+        Set a new package location for multiple packages.
+
+        :param destination: `Destination`
+        :param package_ids: package id or list of package ids
+        """
+        if isinstance(package_ids, int):
+            package_ids = [package_ids]
+        try:
+            dest = Destination(destination)
+        except ValueError:
+            pass
+        else:
+            self.pyload.files.set_packages_location(package_ids, dest)
+
     @legacy("movePackage")
     @permission(Perms.MODIFY)
     @post
@@ -1088,12 +1193,7 @@ class Api:
         :param destination: `Destination`
         :param package_id: package id
         """
-        try:
-            dest = Destination(destination)
-        except ValueError:
-            pass
-        else:
-            self.pyload.files.set_package_location(package_id, dest)
+        self.move_packages(destination, package_id)
 
     @legacy("moveFiles")
     @permission(Perms.MODIFY)
@@ -1106,8 +1206,12 @@ class Api:
         :param package_id: destination package
         :return:
         """
-        # TODO: implement
-        pass
+        for fid in file_ids:
+            pyfile = self.pyload.files.get_file(int(fid))
+            if pyfile:
+                pyfile.packageid = int(package_id)
+                pyfile.sync()
+        self.pyload.files.save()
 
     @legacy("uploadContainer")
     @permission(Perms.ADD)

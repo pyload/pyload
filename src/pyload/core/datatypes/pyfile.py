@@ -136,12 +136,12 @@ class PyFile:
         self.m.update_link(self)
 
     @lock
-    def release(self):
+    def release(self, sync=True):
         """
-        sync and remove from cache.
+        optionally sync and remove from cache.
         """
         # file has valid package
-        if self.packageid > 0:
+        if sync and self.packageid > 0:
             self.sync()
 
         if self.has_plugin():
@@ -188,7 +188,7 @@ class PyFile:
             }
         }
 
-    def abort_download(self):
+    def abort_download(self, sync=True):
         """
         abort pyfile if possible.
         """
@@ -202,7 +202,7 @@ class PyFile:
         if self.has_plugin() and self.plugin.req:
             self.plugin.req.abort_downloads()
 
-        self.release()
+        self.release(sync=sync)
 
     def finish_if_done(self):
         """
