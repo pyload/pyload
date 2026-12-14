@@ -41,8 +41,8 @@ def favicon():
 
 @bp.route("/web/<path:filename>", endpoint="web")
 def render(filename):
-    # Allow login.html without authentication, protect all other files
-    if filename != "login.html" and not is_authenticated():
+    # Allow login.html and js/base.js without authentication, protect all other files
+    if filename not in ["login.html", "js/base.js"] and not is_authenticated():
         location = flask.url_for("app.login", next="index")
         return flask.redirect(location)
 

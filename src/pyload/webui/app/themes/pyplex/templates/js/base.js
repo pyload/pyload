@@ -421,27 +421,32 @@ class UIHandler {
   }
 
   initPasswordReveal() {
-    $('input[type=password].reveal-pass').map(function () {
-      const reveal_id = Date.now();
+    $('input[type=password].reveal-pass').each(function () {
+      const input = $(this);
 
-      $(this).wrap("<div class=\"form-group has-feedback\"></div>");
-      const button = $("<button class='close form-control-feedback hidden' type='button' tabindex='-1' style='pointer-events: auto;'><span class='glyphicon glyphicon-eye-close' style='font-size: 11px;'></span></button>");
-      button.attr("data-reveal-pass-id", reveal_id);
-      $(this).after(button);
-      $(this).attr("data-reveal-pass-id", reveal_id);
-      $(this).on('input', function () {
-        const visible = Boolean($(this).val());
-        $(this).siblings(`button[data-reveal-pass-id="${$(this).attr("data-reveal-pass-id")}"]`).toggleClass('hidden', !visible);
-      });
-      button.mousedown(event => {
+      input.wrap("<div class=\"form-group has-feedback\"></div>");
+      const button = $("<button class='close form-control-feedback hidden' type='button' tabindex='-1' style='pointer-events: auto; display: flex; align-items: center; justify-content: center; margin: 0;'><span class='glyphicon glyphicon-eye-close' style='font-size: 15px; top: 0;'></span></button>");
+      input.after(button);
+
+      const updateButton = () => button.toggleClass('hidden', !input.val());
+      const setRevealed = (revealed) => {
+        button.find("span.glyphicon")
+          .toggleClass('glyphicon-eye-open', revealed)
+          .toggleClass('glyphicon-eye-close', !revealed);
+        input.attr('type', revealed ? 'text' : 'password');
+      };
+
+      input.on('input change', updateButton);
+      // Hide the button again when the surrounding form is reset (e.g. modal cancel/submit)
+      input.closest('form').on('reset', () => setTimeout(() => { setRevealed(false); updateButton(); }, 0));
+
+      button.on('mousedown', event => {
         event.preventDefault();
-        button.find("span.glyphicon").removeClass('glyphicon-eye-close').addClass('glyphicon-eye-open');
-        $(this).siblings(`input[data-reveal-pass-id="${$(this).attr("data-reveal-pass-id")}"]`).attr('type', 'text');
-      }).mouseup(event => {
+        setRevealed(true);
+      }).on('mouseup mouseleave', event => {
         event.preventDefault();
-        button.find("span.glyphicon").removeClass('glyphicon-eye-open').addClass('glyphicon-eye-close');
-        $(this).siblings(`input[data-reveal-pass-id="${$(this).attr("data-reveal-pass-id")}"]`).attr('type', 'password');
-      }).click(event => {
+        setRevealed(false);
+      }).on('click', event => {
         event.preventDefault();
       });
     });
