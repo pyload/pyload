@@ -1,4 +1,3 @@
-import datetime
 import os
 
 import bitmath
@@ -47,18 +46,18 @@ def speed(obj):
 
 def time(obj, literally=True):
     if literally:
-        seconds = abs(int(obj))
-        dt = datetime.datetime(1, 1, 1) + datetime.timedelta(seconds=seconds)
-        days = dt.day - 1 if dt.day > 1 else 0
+        days, seconds = divmod(abs(int(obj)), 86400)
+        hours, seconds = divmod(seconds, 3600)
+        minutes, seconds = divmod(seconds, 60)
 
         timelist = []
 
-        if days:
-            timelist.append(f"{days} day" + ("s" if is_plural(days) else ""))
-
-        timenames = ("hour", "minute", "second")
-        for name in timenames:
-            value = getattr(dt, name)
+        for name, value in (
+            ("day", days),
+            ("hour", hours),
+            ("minute", minutes),
+            ("second", seconds),
+        ):
             if not value:
                 continue
             timelist.append(f"{value} {name}" + ("s" if is_plural(value) else ""))
