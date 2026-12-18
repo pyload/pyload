@@ -45,30 +45,27 @@ def speed(obj):
 
 
 def time(obj, literally=True):
+    seconds = abs(int(obj))
+    days, seconds = divmod(seconds, 86400)
+    hours, seconds = divmod(seconds, 3600)
+    minutes, seconds = divmod(seconds, 60)
+
     if literally:
-        days, seconds = divmod(abs(int(obj)), 86400)
-        hours, seconds = divmod(seconds, 3600)
-        minutes, seconds = divmod(seconds, 60)
-
-        timelist = []
-
-        for name, value in (
-            ("day", days),
-            ("hour", hours),
-            ("minute", minutes),
-            ("second", seconds),
-        ):
-            if not value:
-                continue
-            timelist.append(f"{value} {name}" + ("s" if is_plural(value) else ""))
+        timelist = [
+            f"{value} {name}{'s' if is_plural(value) else ''}"
+            for name, value in (
+                ("day", days),
+                ("hour", hours),
+                ("minute", minutes),
+                ("second", seconds),
+            )
+            if value
+        ]
 
         return ", ".join(timelist)
 
     else:
-        seconds = int(obj)
-        if seconds < 0:
+        if int(obj) < 0:
             return "00:00:00"
 
-        hours, seconds = divmod(seconds, 3600)
-        minutes, seconds = divmod(seconds, 60)
-        return f"{hours:02}:{minutes:02}:{seconds:02}"
+        return f"{f'{days}:' if days else ''}{hours:02}:{minutes:02}:{seconds:02}"
