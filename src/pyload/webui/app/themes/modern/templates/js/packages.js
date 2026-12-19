@@ -168,7 +168,7 @@ class Package {
       const $firstRow = $('<div>').append(
         // Drag handle
         $('<i>', {
-          class: 'child-drag-handle glyphicon glyphicon-option-vertical',
+          class: 'child-drag-handle icon-grip-dots',
           title: "{{ _('Drag to reorder') }}",
           'aria-hidden': 'true'
         }),
