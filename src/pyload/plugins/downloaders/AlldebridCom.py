@@ -2,16 +2,19 @@ import json
 import re
 import time
 
+from pyload.core.network.http.exceptions import BadHeader
+from pyload.core.utils.web import parse as web_parse
+
 from ..base.multi_downloader import MultiDownloader
 
 
 class AlldebridCom(MultiDownloader):
     __name__ = "AlldebridCom"
     __type__ = "downloader"
-    __version__ = "0.69"
+    __version__ = "0.70"
     __status__ = "testing"
 
-    __pattern__ = r"https?://(?:\w+\.)?(?:alldebrid\.com|debrid\.it|alld\.io)/(?:dl|f)/[\w\-^_]+"
+    __pattern__ = r"https?://(?:[\w-]+\.)?(?:alldebrid\.com|debrid\.it|alld\.io)/(?:(?:dl|f)/[\w\-^_]+|(?P<query>dl\?file=[^&#\s]+))"
     __config__ = [
         ("enabled", "bool", "Activated", True),
         ("use_premium", "bool", "Use premium account if available", True),
@@ -73,6 +76,43 @@ class AlldebridCom(MultiDownloader):
 
     def setup(self):
         self.chunk_limit = 16
+
+    def grab_info(self):
+        match = re.match(self.__pattern__, self.pyfile.url)
+        self.query_link = bool(match and match["query"])
+        self.DISPOSITION = False
+        if not self.query_link:
+            return super().grab_info()
+
+        # Both duplicate checks need a filename before the transfer starts.
+        try:
+            headers = self.load(self.pyfile.url, just_header=True, referrer=False)
+        except BadHeader as exc:
+            if exc.code not in (405, 501):
+                raise
+            headers = {}
+
+        disposition = headers.get("content-disposition", "")
+        try:
+            filename = web_parse.disposition(disposition) if disposition else None
+        except ValueError:
+            filename = None
+
+        if not filename or filename == "dl":
+            if "text/html" in headers.get("content-type", "").lower():
+                self.fail(self._("AllDebrid returned HTML instead of a file"))
+            # Some servers only send Content-Disposition on GET.
+            filename = f"alldebrid-{self.pyfile.id}"
+            self.DISPOSITION = True
+
+        self.pyfile.name = filename
+        self.log_info(self._("Link name: {}").format(filename))
+
+    def handle_direct(self, pyfile):
+        if not self.query_link:
+            return super().handle_direct(pyfile)
+        # The inherited method would replace the resolved filename with "dl".
+        self.link = pyfile.url
 
     def handle_premium(self, pyfile):
         api_data = self.api_request(
