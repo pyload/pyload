@@ -9,6 +9,8 @@ from flask.json import jsonify
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from pyload import APPID
+from pyload.core.datatypes.exceptions import (
+    FileDoesNotExists, InvalidConfigValue, PackageDoesNotExists, PackageFilesNotDeletable)
 
 from ..api_docs.openapi_specification_generator import OpenAPISpecificationGenerator
 from ..helpers import apikey_auth, csrf_exempt, is_authenticated, rate_limit
@@ -87,6 +89,14 @@ def rpc(func, args=""):
             ))
     except RequestEntityTooLarge:
         return jsonify({"error": "Request body too large"}), 413
+    except PackageDoesNotExists as exc:
+        return jsonify({"error": f"Package {exc.pid} does not exist"}), 404
+    except FileDoesNotExists as exc:
+        return jsonify({"error": f"File {exc.fid} does not exist"}), 404
+    except PackageFilesNotDeletable as exc:
+        return jsonify({"error": f"Files of package {exc.pid} were not deleted: {exc.msg}"}), 409
+    except InvalidConfigValue as exc:
+        return jsonify({"error": str(exc)}), 400
     except Exception as exc:
         flask.current_app.logger.error(f"API error in '{func}'",
             exc_info=api.pyload.debug > 1,

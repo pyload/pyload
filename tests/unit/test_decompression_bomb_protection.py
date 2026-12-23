@@ -531,7 +531,7 @@ class TestExtractArchiveRecursionAndQuotas(unittest.TestCase):
             "root.zip": {"id": 10, "name": "root.zip"}
         }
 
-        self.mock_core.files.get_package.return_value = mock_pypack
+        self.mock_core.files.start_package_extraction.return_value = mock_pypack
         self.addon.config = MagicMock()
         self.addon.config.get.side_effect = lambda opt, default=None: {
             "destination": "",
@@ -601,7 +601,7 @@ class TestExtractArchiveRecursionAndQuotas(unittest.TestCase):
             "root.zip": {"id": 10, "name": "root.zip"}
         }
 
-        self.mock_core.files.get_package.return_value = mock_pypack
+        self.mock_core.files.start_package_extraction.return_value = mock_pypack
         self.addon.config = MagicMock()
         self.addon.config.get.side_effect = lambda opt, default=None: {
             "destination": "",

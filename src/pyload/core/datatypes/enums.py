@@ -24,6 +24,15 @@ class DownloadStatus(IntEnum):
     WAITING = 5
 
 
+class ExtractionStatus(IntEnum):
+    NONE = 0  #: not handed to an extractor (yet)
+    QUEUED = 1
+    EXTRACTING = 2
+    EXTRACTED = 3
+    FAILED = 4
+    SKIPPED = 5  #: no file an active extractor can handle
+
+
 class ElementType(IntEnum):
     FILE = 1
     PACKAGE = 0

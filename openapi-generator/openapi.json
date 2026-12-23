@@ -498,8 +498,8 @@
     },
     "/api/delete_packages": {
       "post": {
-        "summary": "Deletes packages and containing links.",
-        "description": "Deletes packages and containing links.",
+        "summary": "Deletes packages and containing links.  With `delete_files`, everything in the download folders of the packages is deleted too. Nothing is deleted, and HTTP status 409 is returned, if one of the packages is being extracted, has no folder of its own or shares it with a package that is kept.",
+        "description": "Deletes packages and containing links.  With `delete_files`, everything in the download folders of the packages is deleted too. Nothing is deleted, and HTTP status 409 is returned, if one of the packages is being extracted, has no folder of its own or shares it with a package that is kept.",
         "tags": [
           "pyLoad REST"
         ],
@@ -522,6 +522,11 @@
                       }
                     ],
                     "description": "list of package ids"
+                  },
+                  "delete_files": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "also delete the download folders of the packages"
                   }
                 },
                 "required": [
@@ -2632,8 +2637,8 @@
     },
     "/api/set_config_value": {
       "post": {
-        "summary": "Set new config value.",
-        "description": "Set new config value.",
+        "summary": "Set new config value. HTTP status 400 is returned if the value was rejected.",
+        "description": "Set new config value. HTTP status 400 is returned if the value was rejected.",
         "tags": [
           "pyLoad REST"
         ],
@@ -3364,6 +3369,25 @@
         "title": "CaptchaTask",
         "type": "object"
       },
+      "ExtractionStatus": {
+        "type": "integer",
+        "enum": [
+          3,
+          2,
+          4,
+          0,
+          1,
+          5
+        ],
+        "x-enum-varnames": [
+          "EXTRACTED",
+          "EXTRACTING",
+          "FAILED",
+          "NONE",
+          "QUEUED",
+          "SKIPPED"
+        ]
+      },
       "PackageData": {
         "properties": {
           "pid": {
@@ -3473,6 +3497,15 @@
             ],
             "default": null,
             "title": "Fids"
+          },
+          "extraction": {
+            "$ref": "#/components/schemas/ExtractionStatus",
+            "default": 0
+          },
+          "extraction_error": {
+            "default": "",
+            "title": "Extraction Error",
+            "type": "string"
           }
         },
         "required": [
