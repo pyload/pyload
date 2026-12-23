@@ -58,11 +58,12 @@ class ArchiveQueue:
 class ExtractArchive(BaseAddon):
     __name__ = "ExtractArchive"
     __type__ = "addon"
-    __version__ = "1.75"
+    __version__ = "1.76"
     __status__ = "testing"
 
     __config__ = [
         ("enabled", "bool", "Activated", False),
+        ("extract_default", "bool", "Extract packages that do not say if they want it", True),
         ("fullpath", "bool", "Extract with full paths", True),
         ("overwrite", "bool", "Overwrite files", False),
         ("keepbroken", "bool", "Try to extract broken archives", False),
@@ -181,7 +182,20 @@ class ExtractArchive(BaseAddon):
     def package_deleted(self, pid):
         self.queue.remove(pid)
 
+    def wants_extraction(self, pypack):
+        if pypack.extract is None:
+            return self.config.get("extract_default")
+        return pypack.extract
+
+    def wants_deletion(self, pypack):
+        if pypack.delete_archives is None:
+            return self.config.get("delete")
+        return pypack.delete_archives
+
     def package_finished(self, pypack):
+        if not self.wants_extraction(pypack):
+            return
+
         self.queue.add(pypack.id)
         if not self.config.get("waitall") and not self.extracting:
             self.extract_queued()
@@ -427,7 +441,7 @@ class ExtractArchive(BaseAddon):
             if matched:
                 if success:
                     #: Delete empty pack folder if extract_folder resides outside download folder
-                    if self.config.get("delete") and self.pyload.config.get(
+                    if self.wants_deletion(pypack) and self.pyload.config.get(
                         "general", "folder_per_package"
                     ):
                         if not extract_folder.startswith(pack_dl_folder):
@@ -566,7 +580,7 @@ class ExtractArchive(BaseAddon):
             delfiles = archive.chunks()
             self.log_debug("Would delete: " + ", ".join(delfiles))
 
-            if self.config.get("delete"):
+            if self.wants_deletion(pyfile.package()):
                 self.log_info(self._("Deleting {} files").format(len(delfiles)))
 
                 deltotrash = self.config.get("deltotrash")
