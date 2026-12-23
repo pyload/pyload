@@ -25,7 +25,8 @@ from ..datatypes.data import (
     AccountInfo, CaptchaTask, ConfigItem, ConfigSection, DownloadInfo, EventInfo, FileData, OldUserData, OnlineCheck,
     OnlineStatus, PackageData, ServerStatus, ServiceCall, UserData)
 from ..datatypes.enums import Destination, ElementType
-from ..datatypes.exceptions import FileDoesNotExists, PackageDoesNotExists, ServiceDoesNotExists, ServiceException
+from ..datatypes.exceptions import (
+    FileDoesNotExists, InvalidConfigValue, PackageDoesNotExists, ServiceDoesNotExists, ServiceException)
 from ..datatypes.pyfile import PyFile
 from ..log_factory import LogFactory
 from ..network.request_factory import get_url
@@ -228,7 +229,7 @@ class Api:
     @post
     def set_config_value(self, category: str, option: str, value: Any, section: str = "core") -> None:
         """
-        Set new config value.
+        Set new config value. HTTP status 400 is returned if the value was rejected.
 
         :param category:
         :param option:
@@ -242,7 +243,7 @@ class Api:
                     category, option
                 )
             )
-            return
+            raise InvalidConfigValue(f"Value for {category}/{option} contains control characters")
 
         if isinstance(value, list) and any(
             isinstance(x, str) and ("\r" in x or "\n" in x or "\0" in x) for x in value
@@ -252,7 +253,7 @@ class Api:
                     category, option
                 )
             )
-            return
+            raise InvalidConfigValue(f"Value for {category}/{option} contains control characters")
 
         try:
             if section == "core":
@@ -260,7 +261,7 @@ class Api:
                     # Forbid setting the download folder inside dangerous locations
                     blocked_dirs = [PKGDIR, self.pyload.userdir]
                     if any(fs.is_within_directory(d, value) for d in blocked_dirs):
-                        return
+                        raise InvalidConfigValue(f"Folder is not allowed for {category}/{option}")
 
                 self.pyload.config.set(category, option, value)
 
@@ -276,13 +277,15 @@ class Api:
             self.pyload.addon_manager.dispatch_event(
                 "config_changed", category, option, value, section
             )
+        except InvalidConfigValue:
+            raise
         except ValueError as exc:
             self.pyload.log.error(
                 self._("Failed to set config value {}/{}: {}").format(
                     category, option, exc
                 )
             )
-            return
+            raise InvalidConfigValue(f"Invalid value for {category}/{option}") from exc
 
     @legacy("getConfig")
     @permission(Perms.SETTINGS)
@@ -753,6 +756,8 @@ class Api:
                     password=data["password"],
                     dest=data["queue"],
                     order=data["order"],
+                    extraction=data["extraction"],
+                    extraction_error=data["extraction_error"],
                     links=[self._convert_py_file(x) for x in data["links"].values()],
                 )
                 result.append(pdata)
@@ -798,6 +803,8 @@ class Api:
                     password=data["password"],
                     dest=data["queue"],
                     order=data["order"],
+                    extraction=data["extraction"],
+                    extraction_error=data["extraction_error"],
                     fids=[int(x) for x in data["links"]],
                 )
                 result.append(pdata)
@@ -872,16 +879,30 @@ class Api:
     @legacy("deletePackages")
     @permission(Perms.DELETE)
     @post
-    def delete_packages(self, package_ids: Union[int, list[int]]) -> None:
+    def delete_packages(self, package_ids: Union[int, list[int]], delete_files: bool = False) -> None:
         """
         Deletes packages and containing links.
 
+        With `delete_files`, everything in the download folders of the packages is
+        deleted too. Nothing is deleted, and HTTP status 409 is returned, if one of the
+        packages is being extracted, has no folder of its own or shares it with a
+        package that is kept.
+
         :param package_ids: list of package ids
+        :param delete_files: also delete the download folders of the packages
         """
+        if not isinstance(delete_files, bool):
+            raise TypeError("delete_files must be a boolean")
+
         if isinstance(package_ids, int):
             package_ids = [package_ids]
-        for package_id in package_ids:
-            self.pyload.files.delete_package(int(package_id))
+        package_ids = [int(package_id) for package_id in package_ids]
+
+        if delete_files:
+            self.pyload.files.delete_packages_with_files(package_ids)
+        else:
+            for package_id in package_ids:
+                self.pyload.files.delete_package(package_id)
 
         self.pyload.files.save()
 
@@ -904,6 +925,8 @@ class Api:
                 password=pack["password"],
                 dest=pack["queue"],
                 order=pack["order"],
+                extraction=pack["extraction"],
+                extraction_error=pack["extraction_error"],
                 linksdone=pack["linksdone"],
                 sizedone=pack["sizedone"],
                 sizetotal=pack["sizetotal"],
@@ -932,6 +955,8 @@ class Api:
                 password=pack["password"],
                 dest=pack["queue"],
                 order=pack["order"],
+                extraction=pack["extraction"],
+                extraction_error=pack["extraction_error"],
                 linksdone=pack["linksdone"],
                 sizedone=pack["sizedone"],
                 sizetotal=pack["sizetotal"],
@@ -958,6 +983,8 @@ class Api:
                 password=pack["password"],
                 dest=pack["queue"],
                 order=pack["order"],
+                extraction=pack["extraction"],
+                extraction_error=pack["extraction_error"],
                 linksdone=pack["linksdone"],
                 sizedone=pack["sizedone"],
                 sizetotal=pack["sizetotal"],
@@ -984,6 +1011,8 @@ class Api:
                 password=pack["password"],
                 dest=pack["queue"],
                 order=pack["order"],
+                extraction=pack["extraction"],
+                extraction_error=pack["extraction_error"],
                 linksdone=pack["linksdone"],
                 sizedone=pack["sizedone"],
                 sizetotal=pack["sizetotal"],

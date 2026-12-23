@@ -76,7 +76,7 @@ def test_restart_packages_reuses_package_data_and_groups_events():
 
 def test_restart_files_resets_file_without_per_file_database_sync():
     manager = make_manager()
-    manager.get_package = Mock(return_value=SimpleNamespace(queue=False))
+    manager.get_package = Mock(return_value=SimpleNamespace(queue=False, extraction=0))
     pyfile = make_file(manager, 10, 1)
 
     manager.restart_files([10])

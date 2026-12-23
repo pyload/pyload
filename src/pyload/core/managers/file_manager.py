@@ -1,8 +1,13 @@
+import os
+import shutil
 from itertools import chain
 from threading import RLock
 from typing import Any, Callable, Optional, Union
 
-from ..datatypes.enums import Destination
+from pyload import PKGDIR
+
+from ..datatypes.enums import Destination, ExtractionStatus
+from ..datatypes.exceptions import PackageFilesNotDeletable
 from ..datatypes.pyfile import PyFile
 from ..datatypes.pypackage import PyPackage
 from ..utils.struct.lock import lock
@@ -17,6 +22,25 @@ def change(func: Callable[..., Any]) -> Callable[..., Any]:
         return func(self, *args)
 
     return new
+
+
+def _contains(folder: str, path: str) -> bool:
+    """
+    checks if path is the folder or inside of it, both have to be real paths.
+    """
+    while True:
+        if path == folder:
+            return True
+        try:
+            # The same folder in different case on a case-insensitive file system
+            if os.path.samefile(path, folder):
+                return True
+        except OSError:
+            pass
+        parent = os.path.dirname(path)
+        if parent == path:
+            return False
+        path = parent
 
 
 class FileManager:
@@ -200,6 +224,117 @@ class FileManager:
             if pack.queue == queue and pack.order > oldorder:
                 pack.order -= 1
                 pack.notify_change()
+
+    @lock
+    @change
+    def delete_packages_with_files(self, ids: list[int]) -> None:
+        """
+        delete packages together with their download folders.
+
+        Nothing is deleted if any of the folders can not be deleted safely.
+        """
+        packages = self.get_packages(ids)
+        folders = {
+            pid: self._get_deletable_folder(package, packages)
+            for pid, package in packages.items()
+        }
+
+        for pid, folder in folders.items():
+            # No download can start meanwhile, because that needs our lock.
+            for pyfile in list(self.cache.values()):
+                if pyfile.packageid == pid:
+                    pyfile.abort_download()
+
+            # The package goes last, so that the call can be repeated if this fails.
+            try:
+                if os.path.lexists(folder):
+                    shutil.rmtree(folder)
+            except OSError as exc:
+                self.pyload.log.error(
+                    self._("Failed to delete folder {}: {}").format(folder, exc)
+                )
+                raise PackageFilesNotDeletable(
+                    pid, "The package folder could not be deleted completely"
+                ) from exc
+
+            self.delete_package(pid)
+
+    def _get_deletable_folder(
+        self, package: PyPackage, deleting: dict[int, PyPackage]
+    ) -> str:
+        """
+        return the path of the package folder, raise if it must not be deleted.
+        """
+        if package.extraction == ExtractionStatus.EXTRACTING:
+            raise PackageFilesNotDeletable(package.id, "The package is being extracted")
+
+        root = os.path.realpath(self.pyload.config.get("general", "storage_folder"))
+        path = os.path.join(root, package.folder)
+        folder = os.path.realpath(path)
+
+        if not package.folder or folder == root:
+            raise PackageFilesNotDeletable(
+                package.id, "The package has no folder of its own"
+            )
+
+        if os.path.islink(path) or not _contains(root, folder):
+            raise PackageFilesNotDeletable(
+                package.id, "The package folder leads out of the download folder"
+            )
+
+        if any(
+            _contains(folder, os.path.realpath(x)) for x in (PKGDIR, self.pyload.userdir)
+        ):
+            raise PackageFilesNotDeletable(
+                package.id, "The package folder contains files of pyLoad"
+            )
+
+        for pid, other in self.pyload.db.get_package_folders().items():
+            if pid in deleting or not other:
+                continue
+            other = os.path.realpath(os.path.join(root, other))
+            if _contains(folder, other) or (
+                other != root and _contains(other, folder)
+            ):
+                raise PackageFilesNotDeletable(
+                    package.id, f"Package {pid} uses the same folder"
+                )
+
+        return path
+
+    # ----------------------------------------------------------------------
+    @lock
+    def start_package_extraction(self, id: int) -> Optional[PyPackage]:
+        """
+        mark package as being extracted and return it, or None if it is gone.
+
+        Takes the lock, so that an extraction never starts in a folder that is
+        being deleted.
+        """
+        package = self.get_package(id)
+        if package:
+            self.set_package_extraction(id, ExtractionStatus.EXTRACTING)
+        return package
+
+    def set_package_extraction(
+        self, id: int, status: ExtractionStatus, error: str = ""
+    ) -> None:
+        """
+        set the extraction status of a package.
+
+        Must not take the lock: Its holder may be waiting for the calling thread to
+        be done with a file.
+        """
+        package = self.get_package(id)
+        if not package:
+            return
+
+        package.extraction = status
+        package.extraction_error = error
+        self.pyload.db.set_package_extraction(id, status, error)
+
+        e = UpdateEvent("pack", id, "collector" if not package.queue else "queue")
+        self.pyload.event_manager.add_event(e)
 
     # ----------------------------------------------------------------------
     @lock
@@ -546,6 +681,8 @@ class FileManager:
         for pid in packages:
             if pid in self.package_cache:
                 self.package_cache[pid].set_finished = False
+            if packages[pid].get("extraction"):
+                self.set_package_extraction(pid, ExtractionStatus.NONE)
 
         for event in events:
             self.pyload.event_manager.add_event(event)
@@ -576,6 +713,8 @@ class FileManager:
                 pyfile.error = ""
                 pyfile.abort_download(sync=False)
                 if package:
+                    if package.extraction:
+                        self.set_package_extraction(package.id, ExtractionStatus.NONE)
                     e = UpdateEvent(
                         "file",
                         pyfile.id,

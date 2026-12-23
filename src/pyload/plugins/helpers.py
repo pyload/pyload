@@ -16,6 +16,7 @@ import traceback
 import zlib
 from base64 import b85decode, b85encode
 
+from ..core.datatypes.exceptions import InvalidConfigValue
 from ..core.utils.convert import to_bytes, to_str
 
 
@@ -31,9 +32,12 @@ class Config:
         :param value:
         :return:
         """
-        self.plugin.pyload.api.set_config_value(
-            plugin or self.plugin.classname, option, value, section="plugin"
-        )
+        try:
+            self.plugin.pyload.api.set_config_value(
+                plugin or self.plugin.classname, option, value, section="plugin"
+            )
+        except InvalidConfigValue:
+            pass  #: already logged, the old value stays
 
     def get(self, option, default=None, plugin=None):
         """

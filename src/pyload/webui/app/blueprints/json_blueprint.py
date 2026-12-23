@@ -7,6 +7,7 @@ from flask.json import jsonify
 from werkzeug.utils import secure_filename
 
 from pyload.core.api import Role
+from pyload.core.datatypes.exceptions import InvalidConfigValue
 from pyload.core.utils import format, fs
 
 from ..helpers import get_permission, login_required, permlist, render_template, set_permission
@@ -285,7 +286,10 @@ def save_config(category, config):
         except ValueError:
             continue
 
-        api.set_config_value(section, option, value, category)
+        try:
+            api.set_config_value(section, option, value, category)
+        except InvalidConfigValue:
+            continue  #: already logged, still save the other values
 
     return jsonify(True)
 

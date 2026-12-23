@@ -147,6 +147,7 @@ class TestConfigParserSerialization:
 class TestApiSetConfigSecurity:
     def test_set_config_value_crlf_rejection(self, monkeypatch):
         from pyload.core.api import Api
+        from pyload.core.datatypes.exceptions import InvalidConfigValue
         from unittest.mock import MagicMock
 
         mock_pyload = MagicMock()
@@ -154,7 +155,8 @@ class TestApiSetConfigSecurity:
 
         api = Api(mock_pyload)
         # Attempt newline injection
-        api.set_config_value("webui", "theme", "modern\ngeneral - \"General\":\n", section="core")
+        with pytest.raises(InvalidConfigValue):
+            api.set_config_value("webui", "theme", "modern\ngeneral - \"General\":\n", section="core")
 
         # mock_pyload.config.set should not have been called
         mock_pyload.config.set.assert_not_called()
