@@ -205,7 +205,7 @@ def move_package(pack_id, dest):
 def edit_package(pack_id, pack_name, pack_folder, pack_pwd):
     api = flask.current_app.config["PYLOAD_API"]
     try:
-        pack_folder = secure_filename(pack_folder)
+        pack_folder = fs.safe_subfolder(pack_folder)
         data = {
             "name": pack_name,
             "_folder": pack_folder,

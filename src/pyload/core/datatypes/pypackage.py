@@ -7,7 +7,7 @@ class PyPackage:
     Represents a package object at runtime.
     """
 
-    def __init__(self, manager, id, name, folder, site, password, queue, order):
+    def __init__(self, manager, id, name, folder, site, password, queue, order, extract=None, delete_archives=None):
         self.m = self.manager = manager
         self.m.package_cache[int(id)] = self
 
@@ -18,6 +18,9 @@ class PyPackage:
         self.password = password
         self.queue = queue
         self.order = order
+        #: None follows the settings of the extractor
+        self.extract = extract
+        self.delete_archives = delete_archives
         self.set_finished = False
 
     @property
@@ -39,6 +42,8 @@ class PyPackage:
                 "password": self.password,
                 "queue": self.queue,
                 "order": self.order,
+                "extract": self.extract,
+                "delete_archives": self.delete_archives,
                 "links": {},
             }
         }

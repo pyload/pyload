@@ -79,6 +79,24 @@
                     "$ref": "#/components/schemas/Destination",
                     "default": 1,
                     "description": "`Destination`"
+                  },
+                  "folder": {
+                    "type": "string",
+                    "nullable": true,
+                    "default": null,
+                    "description": "folder below the download folder, may contain subfolders, default is the name of the package"
+                  },
+                  "extract": {
+                    "type": "boolean",
+                    "nullable": true,
+                    "default": null,
+                    "description": "extract the archives of this package, default is the setting of ExtractArchive"
+                  },
+                  "delete_archives": {
+                    "type": "boolean",
+                    "nullable": true,
+                    "default": null,
+                    "description": "delete the archives after extraction, default is the setting of ExtractArchive"
                   }
                 },
                 "required": [
@@ -3473,6 +3491,30 @@
             ],
             "default": null,
             "title": "Fids"
+          },
+          "extract": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Extract"
+          },
+          "delete_archives": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Delete Archives"
           }
         },
         "required": [
