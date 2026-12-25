@@ -784,6 +784,7 @@ const loadJsonToContent = (message) => {
   uiHandler.updateFaviconBadge(Boolean(message.captcha));
   const $cap_info = $(".cap_info");
   if (message.captcha) {
+    $(document).trigger("pyload:captchaWaiting");
     const notificationVisible = ($cap_info.css("display") !== "none");
     if (!notificationVisible) {
       $cap_info.css('display', 'inline');
