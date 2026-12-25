@@ -26,10 +26,17 @@ class CaptchaManager:
 
     @lock
     def get_task(self):
+        # Account logins can block account updates until the challenge expires.
+        # Keep FIFO order within each group and leave task IDs unchanged.
+        first_download = None
         for task in self.tasks:
-            if task.status in ("waiting", "shared-user"):
+            if task.status not in ("waiting", "shared-user") or not task.is_waiting():
+                continue
+            if task.captcha_params.get("plugin_type") == "account":
                 return task
-        return None
+            if first_download is None:
+                first_download = task
+        return first_download
 
     @lock
     def get_task_by_id(self, tid):

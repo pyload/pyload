@@ -117,6 +117,7 @@ class BaseCaptcha(BasePlugin):
                     "file": img_fp.name,
                     "captcha_plugin": self.__name__,
                     "plugin": self.pyfile.plugin.__name__,
+                    "plugin_type": getattr(self.pyfile.plugin, "__type__", None),
                     "url": self.pyfile.url,
                 }
                 self.task = captcha_manager.new_task(input_type, params, output_type)
@@ -166,6 +167,7 @@ class BaseCaptcha(BasePlugin):
                 {
                     "captcha_plugin": self.__name__,
                     "plugin": self.pyfile.plugin.__name__,
+                    "plugin_type": getattr(self.pyfile.plugin, "__type__", None),
                     "url": self.pyfile.url,
                 }
             )
@@ -212,6 +214,7 @@ class BaseCaptcha(BasePlugin):
                 {
                     "captcha_plugin": self.__name__,
                     "plugin": self.pyfile.plugin.__name__,
+                    "plugin_type": getattr(self.pyfile.plugin, "__type__", None),
                     "url": self.pyfile.url,
                 }
             )

@@ -350,7 +350,8 @@ class SettingsUI {
       loading = true;
       $.getJSON("{{url_for('json.set_captcha')}}").done(task => {
         if (request.state() !== "pending" || $("#cap_box").is(":visible")) return;
-        if (task.result_type !== "interactive" || task.params?.plugin !== account.account_type) return;
+        if (task.result_type !== "interactive" || task.params?.plugin_type !== "account" ||
+            task.params.plugin !== account.account_type) return;
 
         $(document).off("pyload:captchaWaiting", showChallenge);
         $("#cap_box").modal({backdrop: "static", show: true});
