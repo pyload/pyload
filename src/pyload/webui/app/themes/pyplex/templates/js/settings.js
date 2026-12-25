@@ -321,20 +321,47 @@ class SettingsUI {
   }
 
   addAccount(event) {
-    $(event.currentTarget).prop('disabled', true);
-    $.post({
+    event.preventDefault();
+    const button = $(event.currentTarget).prop('disabled', true);
+    const account = formToObject("#add_account_form");
+    const request = $.post({
       url: "{{url_for('json.add_account')}}",
       dataType: 'json',
       contentType: 'application/json',
-      data: JSON.stringify(formToObject("#add_account_form")),
+      data: JSON.stringify(account),
       success: () => {
         sessionStorage.setItem("activeTab", "#accounts");
         window.location.assign(window.location.href.replace(/#.*$/, ''));
       }
     }).fail(() => {
+      button.prop('disabled', false);
       uiHandler.indicateFail("{{_('Error occurred')}}");
     });
-    event.preventDefault();
+
+    if (account.account_type !== "DdownloadCom") return;
+
+    // The login request waits for the user to solve the challenge.
+    // Keep the existing captcha controls accessible while it is pending.
+    $("#account_box").modal("hide");
+    $("#account_password").val("");
+    let loading = false;
+    const showChallenge = () => {
+      if (loading || $("#cap_box").is(":visible")) return;
+      loading = true;
+      $.getJSON("{{url_for('json.set_captcha')}}").done(task => {
+        if (request.state() !== "pending" || $("#cap_box").is(":visible")) return;
+        if (task.result_type !== "interactive" || task.params?.plugin_type !== "account" ||
+            task.params.plugin !== account.account_type) return;
+
+        $(document).off("pyload:captchaWaiting", showChallenge);
+        $("#cap_box").modal({backdrop: "static", show: true});
+        captchaHandler.setCaptcha(task);
+      }).always(() => {
+        loading = false;
+      });
+    };
+    $(document).on("pyload:captchaWaiting", showChallenge);
+    request.always(() => $(document).off("pyload:captchaWaiting", showChallenge));
   }
 
   submitUsers(event) {
