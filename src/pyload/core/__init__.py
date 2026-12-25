@@ -151,7 +151,13 @@ class Core:
             self.config.set("general", "storage_folder", "~/Downloads/pyLoad")
             storagedir = self.config.get("general", "storage_folder")
 
-        os.makedirs(storagedir, exist_ok=True)
+        # An unusable folder must not prevent startup, otherwise it could not be
+        # changed in the WebUI. It's logged as soon as the logger is available
+        self._storagedir_error = None
+        try:
+            os.makedirs(storagedir, exist_ok=True)
+        except OSError as exc:
+            self._storagedir_error = exc
 
         if self._dry_run or self._api_spec:
             return
@@ -416,6 +422,12 @@ class Core:
 
             storage_folder = self.config.get("general", "storage_folder")
             self.log.info(self._("Storage directory: {}").format(storage_folder))
+            if self._storagedir_error is not None:
+                self.log.error(
+                    self._(
+                        "Unable to create the storage directory, downloads will fail until it's changed in the settings: {}"
+                    ).format(self._storagedir_error)
+                )
 
             avail_space = format.size(fs.free_space(storage_folder))
             self.log.info(self._("Storage free space: {}").format(avail_space))
