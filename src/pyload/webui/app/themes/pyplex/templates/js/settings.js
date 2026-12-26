@@ -321,17 +321,26 @@ class SettingsUI {
   }
 
   addAccount(event) {
-    $(event.currentTarget).prop('disabled', true);
+    if (!document.getElementById("add_account_form").reportValidity()) {
+      event.preventDefault();
+      return;
+    }
+    const $addButton = $(event.currentTarget);
+    $addButton.prop('disabled', true);
+    const data = JSON.stringify(formToObject("#add_account_form"));
+    $("#account_box").modal("hide");
+    uiHandler.indicateLoad();
     $.post({
       url: "{{url_for('json.add_account')}}",
       dataType: 'json',
       contentType: 'application/json',
-      data: JSON.stringify(formToObject("#add_account_form")),
+      data: data,
       success: () => {
         sessionStorage.setItem("activeTab", "#accounts");
         window.location.assign(window.location.href.replace(/#.*$/, ''));
       }
     }).fail(() => {
+      $addButton.prop('disabled', false);
       uiHandler.indicateFail("{{_('Error occurred')}}");
     });
     event.preventDefault();

@@ -309,7 +309,7 @@ def add_account(account_login, account_password, account_type):
         return jsonify(True)
 
     else:
-        return jsonify(False)
+        return jsonify(False), 400  #: Missing login
 
 
 @bp.route("/json/update_accounts", methods=["POST"], endpoint="update_accounts")
