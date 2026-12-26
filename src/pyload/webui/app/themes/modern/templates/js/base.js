@@ -117,6 +117,7 @@ class CaptchaHandler {
     this.captchaResetDefault();
 
     $("#cap_id").val(captchaData.id);
+    $("#cap_plugin").text(captchaData.params.plugin).css("display", captchaData.params.plugin ? "block" : "none");
     if (captchaData.result_type === "textual") {
       $("#cap_textual_img").attr("src", captchaData.params.src);
       $("#cap_submit").css("display", "inline");
@@ -159,6 +160,7 @@ class CaptchaHandler {
       .parent().css({ height: "", width: "" });
     $("#cap_interactive_loading").css("display", "none");
     $("#cap_invisible_loading").css("display", "none");
+    $("#cap_plugin").text("").css("display", "none");
     this.clearEventlisteners();
     return true;
   }
