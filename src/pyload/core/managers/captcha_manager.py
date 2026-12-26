@@ -25,9 +25,13 @@ class CaptchaManager:
             self.tasks.remove(task)
 
     @lock
-    def get_task(self):
+    def get_task(self, exclude=None):
+        """
+        Returns the first pending task whose id is not in `exclude`.
+        """
+        exclude = {str(tid) for tid in exclude or ()}  #: Task ids are strings
         for task in self.tasks:
-            if task.status in ("waiting", "shared-user"):
+            if task.status in ("waiting", "shared-user") and task.id not in exclude:
                 return task
         return None
 

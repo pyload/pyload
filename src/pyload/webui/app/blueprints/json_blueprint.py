@@ -230,7 +230,14 @@ def set_captcha():
         result = flask.request.form["cap_result"]
         api.set_captcha_result(tid, result)
 
-    task = api.get_captcha_task()
+    skip_ids = []
+    for value in flask.request.values.get("skip", "").split(","):
+        try:
+            skip_ids.append(int(value))
+        except ValueError:
+            pass
+
+    task = api.get_captcha_task(exclude=skip_ids)
     if task.tid >= 0:
         data = {
             "captcha": True,

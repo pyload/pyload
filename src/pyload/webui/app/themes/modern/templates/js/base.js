@@ -49,6 +49,7 @@ let notificationHandler = new NotificationHandler();
 class CaptchaHandler {
   constructor() {
     this._interactiveCaptchaActive = false;
+    this._skippedIds = new Set();  // ids of captcha tasks the user skipped since the dialog was opened
   }
 
   iframeLoaded = (event) => {
@@ -144,7 +145,7 @@ class CaptchaHandler {
     $.ajax({
       url: "{{url_for('json.set_captcha')}}",
       method: method,
-      data: data,
+      data: { ...data, skip: [...this._skippedIds].join(",") },
       success: (response) => (response.captcha ? this.setCaptcha(response) : this.clearCaptcha())
     });
   }
@@ -173,9 +174,19 @@ class CaptchaHandler {
 
   submitCaptcha = () => {
     const $cap_result = $("#cap_result");
-    this.loadCaptcha("post", `cap_id=${$("#cap_id").val()}&cap_result=${$cap_result.val()}`);
+    this.loadCaptcha("post", { cap_id: $("#cap_id").val(), cap_result: $cap_result.val() });
     $cap_result.val("");
     return false;
+  }
+
+  skipCaptcha = () => {
+    this._skippedIds.add($("#cap_id").val());
+    this.loadCaptcha("get", {});
+    return false;
+  }
+
+  resetSkipped = () => {
+    this._skippedIds.clear();
   }
 
   submitPositionalCaptcha = (event) => {
@@ -564,8 +575,11 @@ class UIHandler {
     });
 
     $(".cap_info").click(() => {
-      captchaHandler.loadCaptcha("get", "");
+      captchaHandler.resetSkipped();
+      captchaHandler.loadCaptcha("get", {});
     });
+
+    $("#cap_skip").click(captchaHandler.skipCaptcha);
 
     $("#cap_submit").click(() => {
       captchaHandler.submitCaptcha();

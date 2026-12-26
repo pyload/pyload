@@ -868,6 +868,20 @@
               "default": false
             },
             "description": "unused"
+          },
+          {
+            "name": "exclude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "nullable": true,
+              "default": null
+            },
+            "description": "ids of tasks to leave out (e.g. tasks the user skipped)"
           }
         ],
         "responses": {

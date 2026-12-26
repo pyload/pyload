@@ -1355,15 +1355,16 @@ class Api:
     @legacy("getCaptchaTask")
     @permission(Perms.STATUS)
     @get
-    def get_captcha_task(self, exclusive: bool = False) -> CaptchaTask:
+    def get_captcha_task(self, exclusive: bool = False, exclude: Optional[list[int]] = None) -> CaptchaTask:
         """
         Returns a captcha task.
 
         :param exclusive: unused
+        :param exclude: ids of tasks to leave out (e.g. tasks the user skipped)
         :return: `CaptchaTask`
         """
         self.pyload.last_client_connected = time.monotonic()
-        task = self.pyload.captcha_manager.get_task()
+        task = self.pyload.captcha_manager.get_task(exclude)
         if task:
             task.set_waiting_for_user(exclusive=exclusive)
             captcha_data, captcha_type, result_type = task.get_captcha()
