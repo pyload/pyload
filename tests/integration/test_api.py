@@ -1,3 +1,4 @@
+import os
 import time
 from io import BytesIO
 
@@ -239,4 +240,4 @@ class TestPackages:
         )
 
         assert response.status_code == 200
-        assert response.json["folder"] == "users_root"
+        assert response.json["folder"] == os.path.join("users", "root")

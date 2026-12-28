@@ -108,6 +108,8 @@ class PackageData(BaseModel):
     linkstotal: Optional[int] = None
     links: Optional[list[FileData]] = None
     fids: Optional[list[int]] = None
+    extract: Optional[bool] = None
+    delete_archives: Optional[bool] = None
 
 
 class ServerStatus(BaseModel):

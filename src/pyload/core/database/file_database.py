@@ -145,7 +145,7 @@ class FileDatabaseMethods:
         }
         """
         self.c.execute(
-            "SELECT p.id, p.name, p.folder, p.site, p.password, p.queue, p.packageorder, s.sizetotal, s.sizedone, s.linksdone, s.linkstotal \
+            "SELECT p.id, p.name, p.folder, p.site, p.password, p.queue, p.packageorder, s.sizetotal, s.sizedone, s.linksdone, s.linkstotal, p.extract, p.delete_archives \
             FROM packages p JOIN pstats s ON p.id = s.id \
             WHERE p.queue=? ORDER BY p.packageorder",
             str(q),
@@ -165,6 +165,8 @@ class FileDatabaseMethods:
                 "sizedone": r[8] if r[8] else 0,  #: these can be None
                 "linksdone": r[9] if r[9] else 0,
                 "linkstotal": r[10],
+                "extract": r[11],
+                "delete_archives": r[12],
                 "links": {},
             }
 
@@ -258,8 +260,8 @@ class FileDatabaseMethods:
     @style.queue
     def update_package(self, p):
         self.c.execute(
-            "UPDATE packages SET name=?,folder=?,site=?,password=?,queue=? WHERE id=?",
-            (p.name, p.folder, p.site, p.password, p.queue, str(p.id)),
+            "UPDATE packages SET name=?,folder=?,site=?,password=?,queue=?,extract=?,delete_archives=? WHERE id=?",
+            (p.name, p.folder, p.site, p.password, p.queue, p.extract, p.delete_archives, str(p.id)),
         )
 
     @style.queue
@@ -414,7 +416,7 @@ class FileDatabaseMethods:
             return {}
         placeholders = self._placeholders(ids)
         self.c.execute(
-            f"SELECT id,name,folder,site,password,queue,packageorder FROM packages WHERE id IN ({placeholders})",
+            f"SELECT id,name,folder,site,password,queue,packageorder,extract,delete_archives FROM packages WHERE id IN ({placeholders})",
             [str(x) for x in ids],
         )
         return {r[0]: self._format_package(r) for r in self.c}
@@ -425,7 +427,7 @@ class FileDatabaseMethods:
         return package instance from id.
         """
         self.c.execute(
-            "SELECT id,name,folder,site,password,queue,packageorder FROM packages WHERE id=?",
+            "SELECT id,name,folder,site,password,queue,packageorder,extract,delete_archives FROM packages WHERE id=?",
             (str(id),),
         )
         r = self.c.fetchone()

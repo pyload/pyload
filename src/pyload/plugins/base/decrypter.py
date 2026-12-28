@@ -1,3 +1,5 @@
+import os
+
 from pyload.core.utils import fs, parse
 
 from .hoster import BaseHoster
@@ -6,7 +8,7 @@ from .hoster import BaseHoster
 class BaseDecrypter(BaseHoster):
     __name__ = "BaseDecrypter"
     __type__ = "decrypter"
-    __version__ = "0.22"
+    __version__ = "0.23"
     __status__ = "stable"
 
     __pattern__ = r"^unmatchable$"
@@ -75,6 +77,10 @@ class BaseDecrypter(BaseHoster):
         pack_folder = self.pyfile.package().folder
         pack_password = self.pyfile.package().password
         pack_queue = self.pyfile.package().queue
+        pack_options = {
+            "extract": self.pyfile.package().extract,
+            "delete_archives": self.pyfile.package().delete_archives,
+        }
 
         folder_per_package = self.config.get("folder_per_package", "Default")
 
@@ -92,16 +98,17 @@ class BaseDecrypter(BaseHoster):
             links = [self.fixurl(url) for url in links]
             self.log_debug("LINKS for package " + name, links)
 
-            pid = self.pyload.api.add_package(name, links, pack_queue)
+            pid = self.pyload.api.add_package(name, links, pack_queue, **pack_options)
 
             if pack_password:
                 self.pyload.api.set_package_data(pid, {"password": pack_password})
 
             #: Workaround to do not break API add_package method
             def set_folder(x):
-                return self.pyload.api.set_package_data(
-                    pid, {"_folder": fs.safename(x or "")}
-                )
+                #: Stay in the parent folder of the original package
+                if x != pack_folder:
+                    x = os.path.join(os.path.dirname(pack_folder), fs.safename(x or ""))
+                return self.pyload.api.set_package_data(pid, {"_folder": x})
 
             if not folder_per_package:
                 folder = pack_folder

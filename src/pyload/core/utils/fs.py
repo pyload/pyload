@@ -1,10 +1,13 @@
 import hashlib
 import io
 import os
+import re
 import shutil
 
 # import portalocker
 # import psutil
+from werkzeug.utils import secure_filename
+
 from ... import exc_logger
 from . import purge
 from .convert import to_bytes, to_str
@@ -777,6 +780,23 @@ def safejoin(*args, traversal=True):
             raise ValueError("Path traversal attempt detected")
 
     return safe_joined
+
+
+def safe_subfolder(value):
+    """
+    Sanitize a folder that is relative to the download folder and may have subfolders.
+
+    Every part is reduced to a safe name, so the result can not be absolute or lead to
+    a parent folder.
+
+    Parameters:
+    - value (str): Folder names, separated by slashes or backslashes.
+
+    Returns:
+    - str: Sanitized relative path, empty if no part is left.
+    """
+    names = (secure_filename(name) for name in re.split(r"[/\\]", value))
+    return os.path.join("", *filter(None, names))
 
 
 def safename(value):

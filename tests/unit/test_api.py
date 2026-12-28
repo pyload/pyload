@@ -199,6 +199,8 @@ class TestPackageManagement:
             "password": "",
             "queue": 1,
             "order": 0,
+            "extract": None,
+            "delete_archives": None,
             "linksdone": 0,
             "sizedone": 0,
             "sizetotal": 0,
@@ -222,6 +224,8 @@ class TestPackageManagement:
             "password": "",
             "queue": 0,
             "order": 0,
+            "extract": None,
+            "delete_archives": None,
             "linksdone": 0,
             "sizedone": 0,
             "sizetotal": 0,
@@ -261,6 +265,8 @@ class TestPackageManagement:
             "password": "",
             "queue": 1,
             "order": 0,
+            "extract": None,
+            "delete_archives": None,
             "links": {},
         }
         mock_core.file_manager.get_package_data.return_value = mock_package_dict
@@ -349,6 +355,8 @@ class TestPackageManagement:
             "password": "",
             "queue": 1,
             "order": 0,
+            "extract": None,
+            "delete_archives": None,
             "links": {},
         }
         res_list = api.get_packages_data([1, 2])
@@ -370,6 +378,8 @@ class TestPackageManagement:
             "password": "",
             "queue": 1,
             "order": 0,
+            "extract": None,
+            "delete_archives": None,
             "links": {10: {}},
         }
         res = api.get_packages_info([1, 2])

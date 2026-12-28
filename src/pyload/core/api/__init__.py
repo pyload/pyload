@@ -535,25 +535,34 @@ class Api:
     @legacy("addPackage")
     @permission(Perms.ADD)
     @post
-    def add_package(self, name: str, links: list[str], dest: Destination = Destination.QUEUE) -> int:
+    def add_package(self, name: str, links: list[str], dest: Destination = Destination.QUEUE,
+                    folder: Optional[str] = None, extract: Optional[bool] = None,
+                    delete_archives: Optional[bool] = None) -> int:
         """
         Adds a package, with links to desired destination.
 
         :param name: name of the new package
         :param links: list of urls
         :param dest: `Destination`
+        :param folder: folder below the download folder, may contain subfolders, default is the name of the package
+        :param extract: extract the archives of this package, default is the setting of ExtractArchive
+        :param delete_archives: delete the archives after extraction, default is the setting of ExtractArchive
         :return: package id of the new package
         """
-        if self.pyload.config.get("general", "folder_per_package"):
-            folder = name
-        else:
-            folder = ""
+        options = {"extract": extract, "delete_archives": delete_archives}
+        self._check_extraction_options(options)
 
-        folder = folder.replace("http://", "").replace("https://", "")
-        folder = secure_filename(folder)
+        folder = fs.safe_subfolder(folder or "")
+        if not folder and self.pyload.config.get("general", "folder_per_package"):
+            folder = name.replace("http://", "").replace("https://", "")
+            folder = secure_filename(folder)
 
         sanitized_name = name.replace("\n", "\\n").replace("\r", "\\r")
         package_id = self.pyload.files.add_package(sanitized_name, folder, Destination(dest))
+
+        #: before the links, because their download can start at once
+        if extract is not None or delete_archives is not None:
+            self.set_package_data(package_id, options)
 
         self.pyload.files.add_links(links, package_id)
 
@@ -566,6 +575,11 @@ class Api:
         self.pyload.files.save()
 
         return package_id
+
+    def _check_extraction_options(self, data: dict[str, Any]) -> None:
+        for key in ("extract", "delete_archives"):
+            if not isinstance(data.get(key), (bool, type(None))):
+                raise TypeError(f"{key} must be a boolean or null")
 
     @legacy("parseURLs")
     @permission(Perms.ADD)
@@ -753,6 +767,8 @@ class Api:
                     password=data["password"],
                     dest=data["queue"],
                     order=data["order"],
+                    extract=data["extract"],
+                    delete_archives=data["delete_archives"],
                     links=[self._convert_py_file(x) for x in data["links"].values()],
                 )
                 result.append(pdata)
@@ -798,6 +814,8 @@ class Api:
                     password=data["password"],
                     dest=data["queue"],
                     order=data["order"],
+                    extract=data["extract"],
+                    delete_archives=data["delete_archives"],
                     fids=[int(x) for x in data["links"]],
                 )
                 result.append(pdata)
@@ -904,6 +922,8 @@ class Api:
                 password=pack["password"],
                 dest=pack["queue"],
                 order=pack["order"],
+                extract=pack["extract"],
+                delete_archives=pack["delete_archives"],
                 linksdone=pack["linksdone"],
                 sizedone=pack["sizedone"],
                 sizetotal=pack["sizetotal"],
@@ -932,6 +952,8 @@ class Api:
                 password=pack["password"],
                 dest=pack["queue"],
                 order=pack["order"],
+                extract=pack["extract"],
+                delete_archives=pack["delete_archives"],
                 linksdone=pack["linksdone"],
                 sizedone=pack["sizedone"],
                 sizetotal=pack["sizetotal"],
@@ -958,6 +980,8 @@ class Api:
                 password=pack["password"],
                 dest=pack["queue"],
                 order=pack["order"],
+                extract=pack["extract"],
+                delete_archives=pack["delete_archives"],
                 linksdone=pack["linksdone"],
                 sizedone=pack["sizedone"],
                 sizetotal=pack["sizetotal"],
@@ -984,6 +1008,8 @@ class Api:
                 password=pack["password"],
                 dest=pack["queue"],
                 order=pack["order"],
+                extract=pack["extract"],
+                delete_archives=pack["delete_archives"],
                 linksdone=pack["linksdone"],
                 sizedone=pack["sizedone"],
                 sizetotal=pack["sizetotal"],
@@ -1267,6 +1293,8 @@ class Api:
         :param package_id: package id
         :param data: dict that maps attribute to desired value
         """
+        self._check_extraction_options(data)
+
         p = self.pyload.files.get_package(package_id)
         if not p:
             raise PackageDoesNotExists(package_id)
@@ -1275,7 +1303,7 @@ class Api:
             if key == "id":
                 continue
             elif key == "_folder":
-                value = secure_filename(value)
+                value = fs.safe_subfolder(value)
             setattr(p, key, value)
 
         p.sync()
