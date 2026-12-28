@@ -145,7 +145,7 @@ class FileDatabaseMethods:
         }
         """
         self.c.execute(
-            "SELECT p.id, p.name, p.folder, p.site, p.password, p.queue, p.packageorder, s.sizetotal, s.sizedone, s.linksdone, s.linkstotal \
+            "SELECT p.id, p.name, p.folder, p.site, p.password, p.queue, p.packageorder, s.sizetotal, s.sizedone, s.linksdone, s.linkstotal, p.extraction, p.extraction_error \
             FROM packages p JOIN pstats s ON p.id = s.id \
             WHERE p.queue=? ORDER BY p.packageorder",
             str(q),
@@ -165,6 +165,8 @@ class FileDatabaseMethods:
                 "sizedone": r[8] if r[8] else 0,  #: these can be None
                 "linksdone": r[9] if r[9] else 0,
                 "linkstotal": r[10],
+                "extraction": r[11],
+                "extraction_error": r[12],
                 "links": {},
             }
 
@@ -261,6 +263,21 @@ class FileDatabaseMethods:
             "UPDATE packages SET name=?,folder=?,site=?,password=?,queue=? WHERE id=?",
             (p.name, p.folder, p.site, p.password, p.queue, str(p.id)),
         )
+
+    @style.queue
+    def set_package_extraction(self, id, status, error):
+        self.c.execute(
+            "UPDATE packages SET extraction=?,extraction_error=? WHERE id=?",
+            (int(status), error, id),
+        )
+
+    @style.queue
+    def get_package_folders(self):
+        """
+        return the folder of every package, including packages without links.
+        """
+        self.c.execute("SELECT id,folder FROM packages")
+        return dict(self.c.fetchall())
 
     @style.queue
     def update_link_info(self, data):
@@ -414,7 +431,7 @@ class FileDatabaseMethods:
             return {}
         placeholders = self._placeholders(ids)
         self.c.execute(
-            f"SELECT id,name,folder,site,password,queue,packageorder FROM packages WHERE id IN ({placeholders})",
+            f"SELECT id,name,folder,site,password,queue,packageorder,extraction,extraction_error FROM packages WHERE id IN ({placeholders})",
             [str(x) for x in ids],
         )
         return {r[0]: self._format_package(r) for r in self.c}
@@ -425,7 +442,7 @@ class FileDatabaseMethods:
         return package instance from id.
         """
         self.c.execute(
-            "SELECT id,name,folder,site,password,queue,packageorder FROM packages WHERE id=?",
+            "SELECT id,name,folder,site,password,queue,packageorder,extraction,extraction_error FROM packages WHERE id=?",
             (str(id),),
         )
         r = self.c.fetchone()

@@ -10,7 +10,7 @@ from ..database import ApikeyDatabaseMethods, FileDatabaseMethods, StorageDataba
 from ..utils.struct.style import style
 
 # DATABASE VERSION
-__version__ = 5
+__version__ = 6
 
 
 # TODO: rewrite using peewee
@@ -206,6 +206,7 @@ class DatabaseThread(Thread):
             'CREATE TABLE IF NOT EXISTS "users" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "name" TEXT NOT NULL, "email" TEXT DEFAULT "" NOT NULL, "password" TEXT NOT NULL, "role" INTEGER DEFAULT 0 NOT NULL, "permission" INTEGER DEFAULT 0 NOT NULL, "template" TEXT DEFAULT "default" NOT NULL)'
         )
         self.pyload.log.info(self._("Database was converted from v3 to v4."))
+        self._convertV4()
 
     def _convertV4(self):
         self.c.execute(
@@ -215,6 +216,12 @@ class DatabaseThread(Thread):
         self.c.execute('CREATE INDEX IF NOT EXISTS "apikeys_key_hash_index" ON apikeys(key_hash)')
 
         self.pyload.log.info(self._("Database was converted from v4 to v5."))
+        self._convertV5()
+
+    def _convertV5(self):
+        self.c.execute('ALTER TABLE "packages" ADD COLUMN "extraction" INTEGER DEFAULT 0 NOT NULL')
+        self.c.execute('ALTER TABLE "packages" ADD COLUMN "extraction_error" TEXT DEFAULT "" NOT NULL')
+        self.pyload.log.info(self._("Database was converted from v5 to v6."))
 
     # --convert scripts end
 
@@ -223,7 +230,7 @@ class DatabaseThread(Thread):
         create tables for database.
         """
         self.c.execute(
-            'CREATE TABLE IF NOT EXISTS "packages" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "name" TEXT NOT NULL, "folder" TEXT, "password" TEXT DEFAULT "", "site" TEXT DEFAULT "", "queue" INTEGER DEFAULT 0 NOT NULL, "packageorder" INTEGER DEFAULT 0 NOT NULL)'
+            'CREATE TABLE IF NOT EXISTS "packages" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "name" TEXT NOT NULL, "folder" TEXT, "password" TEXT DEFAULT "", "site" TEXT DEFAULT "", "queue" INTEGER DEFAULT 0 NOT NULL, "packageorder" INTEGER DEFAULT 0 NOT NULL, "extraction" INTEGER DEFAULT 0 NOT NULL, "extraction_error" TEXT DEFAULT "" NOT NULL)'
         )
         self.c.execute(
             'CREATE TABLE IF NOT EXISTS "links" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "url" TEXT NOT NULL, "name" TEXT, "size" INTEGER DEFAULT 0 NOT NULL, "status" INTEGER DEFAULT 3 NOT NULL, "plugin" TEXT DEFAULT "DefaultPlugin" NOT NULL, "error" TEXT DEFAULT "", "linkorder" INTEGER DEFAULT 0 NOT NULL, "package" INTEGER DEFAULT 0 NOT NULL, FOREIGN KEY(package) REFERENCES packages(id))'
@@ -270,6 +277,9 @@ class DatabaseThread(Thread):
 
         # set unfinished links as aborted
         self.c.execute("UPDATE links SET status=9 WHERE status NOT IN (0, 1, 4, 6, 8, 9)")
+
+        # an interrupted extraction is still in the queue of ExtractArchive
+        self.c.execute("UPDATE packages SET extraction=1 WHERE extraction=2")
 
         self.c.execute("VACUUM")
 

@@ -14,6 +14,18 @@ class PackageDoesNotExists(Exception):
         self.pid = pid
 
 
+class PackageFilesNotDeletable(Exception):
+    __slots__ = ["pid", "msg"]
+
+    def __init__(self, pid=None, msg=None):
+        self.pid = pid
+        self.msg = msg
+
+
+class InvalidConfigValue(ValueError):
+    """The config value was rejected and has not been changed."""
+
+
 class ServiceDoesNotExists(Exception):
     __slots__ = ["plugin", "func"]
 

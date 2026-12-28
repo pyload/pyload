@@ -1,6 +1,7 @@
 import os
 from builtins import NameError
 
+from pyload.core.datatypes.enums import ExtractionStatus
 from pyload.core.utils.fs import free_space, safename
 from pyload.core.utils.purge import uniquify
 
@@ -58,7 +59,7 @@ class ArchiveQueue:
 class ExtractArchive(BaseAddon):
     __name__ = "ExtractArchive"
     __type__ = "addon"
-    __version__ = "1.75"
+    __version__ = "1.76"
     __status__ = "testing"
 
     __config__ = [
@@ -114,6 +115,7 @@ class ExtractArchive(BaseAddon):
         self.extractors = []
         self.passwords = []
         self.repair = False
+        self.current_package = None
 
     def activate(self):
         for p in ("HjSplit", "UnRar", "SevenZip", "UnZip", "UnTar"):
@@ -154,8 +156,21 @@ class ExtractArchive(BaseAddon):
 
         packages = self.queue.get()
         while packages:
-            if self.extract(packages, thread):
-                self.extracted += 1
+            try:
+                if self.extract(packages, thread):
+                    self.extracted += 1
+
+            except Exception as exc:
+                if self.current_package is None:
+                    self.extracting = False
+                    raise
+
+                #: Do not let one package block all others
+                self.log_error(exc)
+                self.pyload.files.set_package_extraction(
+                    self.current_package, ExtractionStatus.FAILED, str(exc)
+                )
+                self.queue.remove(self.current_package)
 
             if self.last_package and len(self.queue) == 0:  #: last_package is set by all_downloads_processed()
                 self.last_package = False
@@ -174,15 +189,19 @@ class ExtractArchive(BaseAddon):
         Extract packages with given id.
         """
         for id in ids:
-            self.queue.add(id)
+            self.add_to_queue(id)
         if not self.config.get("waitall") and not self.extracting:
             self.extract_queued()
+
+    def add_to_queue(self, pid):
+        self.queue.add(pid)
+        self.pyload.files.set_package_extraction(pid, ExtractionStatus.QUEUED)
 
     def package_deleted(self, pid):
         self.queue.remove(pid)
 
     def package_finished(self, pypack):
-        self.queue.add(pypack.id)
+        self.add_to_queue(pypack.id)
         if not self.config.get("waitall") and not self.extracting:
             self.extract_queued()
 
@@ -195,6 +214,8 @@ class ExtractArchive(BaseAddon):
     def extract(
         self, package_ids, thread=None
     ):  # TODO: Use pypack, not pid to improve method usability
+        self.current_package = None
+
         if not package_ids:
             return False
 
@@ -231,7 +252,8 @@ class ExtractArchive(BaseAddon):
 
         #: Iterate packages -> extractors -> targets
         for package_id in package_ids:
-            pypack = self.pyload.files.get_package(package_id)
+            self.current_package = package_id
+            pypack = self.pyload.files.start_package_extraction(package_id)
 
             if not pypack:
                 self.queue.remove(package_id)
@@ -262,6 +284,7 @@ class ExtractArchive(BaseAddon):
 
             matched = False
             success = True
+            errors = []
             aggregate_extracted_bytes = 0
             processed_archives = set()
             files_ids = list(
@@ -356,6 +379,7 @@ class ExtractArchive(BaseAddon):
 
                             except Exception as exc:
                                 self.log_error(name, exc)
+                                errors.append(f"{name}: {exc}")
                                 success = False
                                 continue
 
@@ -384,6 +408,8 @@ class ExtractArchive(BaseAddon):
                                         aggregate_extracted_bytes, max_extracted_size_bytes
                                     )
                                 )
+                                reason = self._("Maximum extracted size exceeded")
+                                errors.append(f"{name}: {reason}")
                                 success = False
                                 break
 
@@ -455,14 +481,23 @@ class ExtractArchive(BaseAddon):
                                 )
 
                     extracted.append(package_id)
+                    self.pyload.files.set_package_extraction(
+                        package_id, ExtractionStatus.EXTRACTED
+                    )
                     self.m.dispatch_event("package_extracted", pypack)
 
                 else:
                     failed.append(package_id)
+                    self.pyload.files.set_package_extraction(
+                        package_id, ExtractionStatus.FAILED, "\n".join(errors)
+                    )
                     self.m.dispatch_event("package_extract_failed", pypack)
 
             else:
                 self.log_info(self._("No files found to extract"))
+                self.pyload.files.set_package_extraction(
+                    package_id, ExtractionStatus.SKIPPED
+                )
 
             if not matched or not success and subfolder:
                 try:
@@ -608,22 +643,24 @@ class ExtractArchive(BaseAddon):
             return extracted_files
 
         except PasswordError:
-            self.log_error(
-                name, self._("Wrong password" if password else "No password found")
-            )
+            reason = self._("Wrong password" if password else "No password found")
+            self.log_error(name, reason)
 
         except CRCError as exc:
-            self.log_error(name, self._("CRC mismatch"), exc)
+            reason = self._("CRC mismatch")
+            self.log_error(name, reason, exc)
 
         except ArchiveError as exc:
+            reason = self._("Archive error") + f" | {exc}"
             self.log_error(name, self._("Archive error"), exc)
 
         except Exception as exc:
+            reason = self._("Unknown error") + f" | {exc}"
             self.log_error(name, self._("Unknown error"), exc)
 
         self.m.dispatch_event("archive_extract_failed", pyfile, archive)
 
-        raise Exception(self._("Extract failed"))
+        raise Exception(reason)
 
     def get_passwords(self, reload=True):
         """

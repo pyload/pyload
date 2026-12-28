@@ -2,7 +2,7 @@ from typing import Optional, Any
 
 from pydantic import BaseModel, Field
 
-from pyload.core.datatypes.enums import DownloadStatus
+from pyload.core.datatypes.enums import DownloadStatus, ExtractionStatus
 from pyload.core.datatypes.json_schema_extras import FLOAT_JSON_SCHEMA
 from pyload.core.datatypes.json_schema_extras import INT64_JSON_SCHEMA
 from pyload.core.datatypes.json_schema_extras import OPTIONAL_FLOAT_JSON_SCHEMA
@@ -108,6 +108,8 @@ class PackageData(BaseModel):
     linkstotal: Optional[int] = None
     links: Optional[list[FileData]] = None
     fids: Optional[list[int]] = None
+    extraction: ExtractionStatus = ExtractionStatus.NONE
+    extraction_error: str = ""
 
 
 class ServerStatus(BaseModel):
