@@ -222,10 +222,11 @@ class BaseExtractor(BasePlugin):
                 raise ArchiveError(f"Attempted path traversal in archive: {entry}")
 
             # Check for invalid Windows characters
-            invalid_chars = '<>:"|?*'
-            for char in invalid_chars:
-                if char in normalized:
-                    raise ArchiveError(f"Archive entry contains illegal character '{char}': {entry}")
+            if os.name == "nt":
+                invalid_chars = '<>:"|?*'
+                for char in invalid_chars:
+                    if char in normalized:
+                        raise ArchiveError(f"Archive entry contains illegal character '{char}': {entry}")
 
             # Split and check for traversal
             parts = [part for part in normalized.split('/')]

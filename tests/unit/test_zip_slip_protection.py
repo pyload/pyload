@@ -333,6 +333,37 @@ class TestPathTraversalProtection(unittest.TestCase):
         result = self.extractor._validate_archive_entries(entries)
         self.assertEqual(len(result), len(entries))
 
+    def test_windows_only_invalid_characters_allowed_on_posix(self):
+        """Characters only disallowed on Windows should be accepted on POSIX"""
+        entries = [
+            "01 - Artist - Song: Live?.mp3",
+            'Notes "draft".txt',
+            "dir/a<b>c|d*e.txt",
+        ]
+
+        with patch("pyload.plugins.base.extractor.os.name", "posix"):
+            result = self.extractor._validate_archive_entries(entries)
+        self.assertEqual(result, entries)
+
+    def test_windows_invalid_characters_rejected_on_nt(self):
+        """Windows-invalid filename characters should still be rejected on Windows"""
+        entries = [
+            "song:live.mp3",
+            "who?.txt",
+            'notes "draft".txt',
+            "a<b.txt",
+            "a>b.txt",
+            "a|b.txt",
+            "a*b.txt",
+        ]
+
+        with patch("pyload.plugins.base.extractor.os.name", "nt"):
+            for entry in entries:
+                with self.subTest(entry=entry):
+                    with self.assertRaises(ArchiveError) as ctx:
+                        self.extractor._validate_archive_entries([entry])
+                    self.assertIn("illegal character", str(ctx.exception).lower())
+
     def test_symlink_edge_case_detection(self):
         """Symlink edge cases should be detected (handled by is_within_directory)"""
         # This would be more thoroughly tested with actual symlinks
