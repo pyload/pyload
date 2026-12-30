@@ -26,7 +26,9 @@ def make_plugin():
     plugin.pyload.config.get.return_value = 1  # download chunks
     plugin.pyfile.abort = False
     # @threaded starts workers through the thread manager; run them inline
-    plugin.pyload.adm.start_thread.side_effect = lambda func, *args, **kwargs: func(*args, **kwargs)
+    plugin.pyload.adm.start_thread.side_effect = lambda func, *args, **kwargs: func(
+        *args, **kwargs
+    )
     return plugin
 
 
@@ -45,7 +47,9 @@ def make_browser(sizes):
 
 def test_empty_chunk_raises_over_quota_and_removes_file(tmp_path):
     filename = str(tmp_path / "file.bin")
-    dl = MegaChunkedDownload(make_plugin(), "https://example.com/dl", filename, CHUNK_SIZE)
+    dl = MegaChunkedDownload(
+        make_plugin(), "https://example.com/dl", filename, CHUNK_SIZE
+    )
     browser = make_browser([0])
 
     with pytest.raises(OverQuotaError):
@@ -56,7 +60,9 @@ def test_empty_chunk_raises_over_quota_and_removes_file(tmp_path):
 
 def test_run_does_not_record_empty_chunk(tmp_path):
     filename = str(tmp_path / "file.bin")
-    dl = MegaChunkedDownload(make_plugin(), "https://example.com/dl", filename, 2 * CHUNK_SIZE)
+    dl = MegaChunkedDownload(
+        make_plugin(), "https://example.com/dl", filename, 2 * CHUNK_SIZE
+    )
     browser = make_browser([CHUNK_SIZE, 0])
 
     def fake_progress():
@@ -76,8 +82,17 @@ def test_run_does_not_record_empty_chunk(tmp_path):
 
 def test_process_retries_when_quota_wait_is_zero():
     plugin = object.__new__(MegaCoNz)
-    plugin.info = {"pattern": {"NID": None, "ID1": "abc", "ID2": None, "ID3": None,
-                               "K1": "key", "K2": None, "K3": None}}
+    plugin.info = {
+        "pattern": {
+            "NID": None,
+            "ID1": "abc",
+            "ID2": None,
+            "ID3": None,
+            "K1": "key",
+            "K2": None,
+            "K3": None,
+        }
+    }
     plugin.premium = False
     plugin.pyload = mock.MagicMock()
     plugin.pyfile = mock.MagicMock()
@@ -92,11 +107,18 @@ def test_process_retries_when_quota_wait_is_zero():
     plugin.retry = mock.MagicMock(side_effect=RetryCalled())
 
     client = mock.MagicMock()
-    client.api_request.side_effect = [{"at": "attr", "s": 10, "g": "https://example.com/dl"}, {}]
+    client.api_request.side_effect = [
+        {"at": "attr", "s": 10, "g": "https://example.com/dl"},
+        {},
+    ]
 
-    with mock.patch.object(mega_module, "MegaClient", return_value=client), \
-            mock.patch.object(mega_module.MegaCrypto, "base64_to_a32", return_value=[0] * 8), \
-            mock.patch.object(mega_module.MegaCrypto, "decrypt_attr", return_value={"n": "file.bin"}):
+    with mock.patch.object(
+        mega_module, "MegaClient", return_value=client
+    ), mock.patch.object(
+        mega_module.MegaCrypto, "base64_to_a32", return_value=[0] * 8
+    ), mock.patch.object(
+        mega_module.MegaCrypto, "decrypt_attr", return_value={"n": "file.bin"}
+    ):
         with pytest.raises(RetryCalled):
             plugin.process(plugin.pyfile)
 
