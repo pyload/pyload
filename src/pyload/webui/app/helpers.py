@@ -423,11 +423,17 @@ def apikey_auth(func):
     return decorated_function
 
 
+DEFAULT_RATE_LIMIT = 100
+
+
 def rate_limit(count=100, period=60):
     """
     Rate limiting decorator for endpoints.
 
-    :param count: Maximum number of requests allowed
+    :param count: Maximum number of requests allowed, or a callable that returns
+        it. A callable is called on every request, so a changed setting applies
+        right away; if it returns anything but a positive int, a warning is
+        logged and DEFAULT_RATE_LIMIT is used.
     :param period: Time period in seconds
 
     Usage:
@@ -439,9 +445,9 @@ def rate_limit(count=100, period=60):
     Returns 429 (Too Many Requests) when limit is exceeded.
     """
     def decorator(func):
-        if type(count) != int or type(period) != int:
+        if (not callable(count) and type(count) != int) or type(period) != int:
             raise TypeError("Count and period must be integer")
-        if count < 1:
+        if not callable(count) and count < 1:
             raise ValueError(f"Invalid count: {count}. Must be larger than 0.")
         if period not in (1, 60, 3600, 86400):
             raise ValueError(f"Invalid period: {period}. Use 1, 60, 3600 or 86400.")
@@ -450,8 +456,20 @@ def rate_limit(count=100, period=60):
         # Using a dict with lists of timestamps for each IP
         request_history = {}
 
+        def current_count():
+            if not callable(count):
+                return count
+            value = count()
+            if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+                flask.current_app.logger.warning(
+                    f"Invalid rate limit {value!r}, using {DEFAULT_RATE_LIMIT}"
+                )
+                return DEFAULT_RATE_LIMIT
+            return value
+
         @wraps(func)
         def wrapper(*args, **kwargs):
+            limit = current_count()
             client_ip = get_client_ip()
 
             current_time = time.time()
@@ -468,7 +486,7 @@ def rate_limit(count=100, period=60):
             ]
 
             # Check if rate limit is exceeded
-            if len(request_history[client_ip]) >= count:
+            if len(request_history[client_ip]) >= limit:
                 # Calculate when the limit will reset
                 oldest_request = min(request_history[client_ip])
                 retry_after = max(0, math.ceil(oldest_request + period - current_time))
@@ -478,18 +496,18 @@ def rate_limit(count=100, period=60):
                 log.warning(
                     f"Rate limit exceeded for IP {client_ip}: "
                     f"{len(request_history[client_ip])} requests in {period} "
-                    f"(limit: {count}/{period})"
+                    f"(limit: {limit}/{period})"
                 )
 
                 # Return 429 Too Many Requests with Retry-After header
                 response = flask.json.jsonify({
                     "error": "Rate limit exceeded",
-                    "message": f"Too many requests. Limit: {count} per {period}",
+                    "message": f"Too many requests. Limit: {limit} per {period}",
                     "retry_after": retry_after
                 })
                 response.status_code = 429
                 response.headers["Retry-After"] = str(retry_after)
-                response.headers["X-RateLimit-Limit"] = str(count)
+                response.headers["X-RateLimit-Limit"] = str(limit)
                 response.headers["X-RateLimit-Remaining"] = "0"
                 response.headers["X-RateLimit-Reset"] = str(int(oldest_request + period))
                 return response
@@ -498,7 +516,7 @@ def rate_limit(count=100, period=60):
             request_history[client_ip].append(current_time)
 
             # Add rate limit headers to response
-            remaining = count - len(request_history[client_ip])
+            remaining = limit - len(request_history[client_ip])
             response = func(*args, **kwargs)
 
             # If response is a tuple (body, status_code), convert to Response object
@@ -507,7 +525,7 @@ def rate_limit(count=100, period=60):
 
             # Add rate limit info headers
             if hasattr(response, 'headers'):
-                response.headers["X-RateLimit-Limit"] = str(count)
+                response.headers["X-RateLimit-Limit"] = str(limit)
                 response.headers["X-RateLimit-Remaining"] = str(remaining)
                 if request_history[client_ip]:
                     oldest = min(request_history[client_ip])

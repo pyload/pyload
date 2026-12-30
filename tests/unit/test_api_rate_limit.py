@@ -565,5 +565,73 @@ class TestRateLimitIntegration(unittest.TestCase):
         self.assertGreater(remaining, 800)
 
 
+class TestConfigurableRateLimit(unittest.TestCase):
+    """The API rate limit can come from a callable (the webui.api_rate_limit setting)."""
+
+    def setUp(self):
+        self.app = flask.Flask(__name__)
+        self.app.config['TESTING'] = True
+        self.client = self.app.test_client()
+        self.limit = 3
+
+        @self.app.route('/api/configured')
+        @rate_limit(count=lambda: self.limit, period=60)
+        def configured():
+            return flask.json.jsonify({"ok": True})
+
+    def test_callable_count_is_enforced(self):
+        for _ in range(3):
+            response = self.client.get('/api/configured')
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers['X-RateLimit-Limit'], '3')
+
+        response = self.client.get('/api/configured')
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.headers['X-RateLimit-Limit'], '3')
+
+    def test_changed_value_applies_on_next_request(self):
+        for _ in range(3):
+            self.client.get('/api/configured')
+        self.assertEqual(self.client.get('/api/configured').status_code, 429)
+
+        self.limit = 5
+        response = self.client.get('/api/configured')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers['X-RateLimit-Limit'], '5')
+
+    def test_invalid_values_fall_back_to_default(self):
+        for value in (0, -1, "10", None):
+            with self.subTest(value=value):
+                self.limit = value
+                response = self.client.get('/api/configured')
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.headers['X-RateLimit-Limit'], '100')
+
+    def test_default_config_has_api_rate_limit(self):
+        import os
+
+        from pyload import PKGDIR
+        from pyload.core.config.parser import ConfigParser
+
+        config = ConfigParser.parse_config(
+            object.__new__(ConfigParser),
+            os.path.join(PKGDIR, "core", "config", "default.cfg"),
+        )
+        option = config["webui"]["api_rate_limit"]
+        self.assertEqual(option["type"], "int")
+        self.assertEqual(option["value"], 100)
+
+    def test_api_blueprint_reads_the_setting(self):
+        from pyload.webui.app.blueprints import api_blueprint
+
+        api = Mock()
+        api.get_config_value.return_value = 250
+        app = flask.Flask(__name__)
+        app.config["PYLOAD_API"] = api
+        with app.app_context():
+            self.assertEqual(api_blueprint.api_rate_limit(), 250)
+        api.get_config_value.assert_called_once_with("webui", "api_rate_limit")
+
+
 if __name__ == '__main__':
     unittest.main()
