@@ -686,7 +686,11 @@ class MegaChunkedDownload:
                         self.stop_requests = True
                         continue
 
-                    raise
+                    #: Don't raise here, a dead worker would leave run() waiting on the queue
+                    if self.exception_holder is None:
+                        self.exception_holder = exc
+                    self.stop_requests = True
+                    continue
 
                 except Exception as exc:
                     if self.exception_holder is None:
