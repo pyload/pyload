@@ -17,12 +17,17 @@ bp = flask.Blueprint("api", __name__)
 log = getLogger(APPID)
 
 
+def api_rate_limit():
+    """Requests per minute allowed on /api, from the webui.api_rate_limit setting."""
+    return flask.current_app.config["PYLOAD_API"].get_config_value("webui", "api_rate_limit")
+
+
 # accepting positional arguments, as well as kwargs via post and get
 @bp.route("/api/<func>", methods=["GET", "POST"], endpoint="rpc")
 @bp.route("/api/<func>/<args>", methods=["GET", "POST"], endpoint="rpc")
 # @apiver_check
 @apikey_auth
-@rate_limit(count=100, period=60)  #: 100/minute
+@rate_limit(count=api_rate_limit, period=60)  #: per minute, see webui.api_rate_limit
 def rpc(func, args=""):
     if func.startswith("_"):
         flask.flash(f"Invalid API call '{func}'")
