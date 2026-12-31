@@ -556,6 +556,19 @@ class MegaChunkedDownload:
         )
 
         bytes_downloaded = os.path.getsize(chunk_file)
+        expected_bytes = end_pos - start_pos + 1
+        if bytes_downloaded != expected_bytes:
+            # Mega may answer with an empty or short body once the transfer quota
+            # runs out. Don't record such a chunk as completed.
+            self.plugin.log_warning(
+                f"Chunk {chunk_index} incomplete: got {bytes_downloaded} of {expected_bytes} bytes"
+            )
+            try:
+                os.remove(chunk_file)
+            except OSError:
+                pass
+            raise OverQuotaError()
+
         self.plugin.log_debug(f"Chunk {chunk_index} completed: {bytes_downloaded} bytes")
 
         return chunk_index, bytes_downloaded
@@ -673,7 +686,11 @@ class MegaChunkedDownload:
                         self.stop_requests = True
                         continue
 
-                    raise
+                    #: Don't raise here, a dead worker would leave run() waiting on the queue
+                    if self.exception_holder is None:
+                        self.exception_holder = exc
+                    self.stop_requests = True
+                    continue
 
                 except Exception as exc:
                     if self.exception_holder is None:
@@ -749,7 +766,7 @@ class MegaChunkedDownload:
 class MegaCoNz(BaseDownloader):
     __name__ = "MegaCoNz"
     __type__ = "downloader"
-    __version__ = "0.61"
+    __version__ = "0.62"
     __status__ = "testing"
 
     __pattern__ = r"https?://(?:www\.)?mega(?:\.co)?\.nz/(?:file/(?P<ID1>[\w^_]+)#(?P<K1>[\w\-,=]+)|folder/(?P<ID2>[\w^_]+)#(?P<K2>[\w\-,=]+)/file/(?P<NID>[\w^_]+)|#!(?P<ID3>[\w^_]+)!(?P<K3>[\w\-,=]+))"
@@ -1072,6 +1089,9 @@ class MegaCoNz(BaseDownloader):
                 if wait_time:
                     self.log_warning(self._("Free Bandwidth limit reached, waiting {}").format(format.time(wait_time)))
                     self.retry(wait=wait_time, msg=self._("Free Bandwidth limit reached"))
+
+                #: The download is incomplete, so never fall through to decrypt_file()
+                self.retry(wait=60, msg=self._("Free Bandwidth limit reached"))
 
             else:
                 self.fail(self._("Premium download failed, connection reset"))
