@@ -191,10 +191,11 @@ def files():
                 if os.path.isdir(os.path.join(root, entry)):
                     folder = {"name": decode_name(entry), "path": decode_name(entry), "files": []}
                     try:
-                        files = os.listdir(os.path.join(root, entry))
-                        for file in sorted(files):
-                            if os.path.isfile(os.path.join(root, entry, file)):
-                                folder["files"].append(decode_name(file))
+                        folder_root = os.path.join(root, entry)
+                        for dirpath, _, filenames in os.walk(folder_root):
+                            for file in sorted(filenames):
+                                rel_path = os.path.relpath(os.path.join(dirpath, file), folder_root)
+                                folder["files"].append(decode_name(rel_path).replace(os.sep, "/"))
 
                     except OSError as exc:
                         log.debug("Failed to list files in folder '%s': %s", decode_name(entry), exc)
