@@ -13,12 +13,11 @@ from pyload.plugins.helpers import renice
 class UnRar(BaseExtractor):
     __name__ = "UnRar"
     __type__ = "extractor"
-    __version__ = "1.50"
+    __version__ = "1.51"
     __status__ = "testing"
 
     __config__ = [
         ("ignore_warnings", "bool", "Ignore unrar warnings", False),
-        ("ignore_file_attributes", "bool", "Ignore File Attributes", False)
     ]
 
     __description__ = """RAR extractor plugin"""
@@ -303,8 +302,9 @@ class UnRar(BaseExtractor):
         if self.keepbroken:
             args.append("-kb")
 
-        if self.config.get("ignore_file_attributes", False):
-            args.append("-ai")
+        # Ignore archived file attributes, when running as root unrar would
+        # otherwise restore the setuid/setgid bits stored in the archive
+        args.append("-ai")
 
         # Skip symbolic links to prevent symlink escape attacks
         args.append("-ol-")

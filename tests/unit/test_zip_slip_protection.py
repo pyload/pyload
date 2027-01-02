@@ -835,6 +835,29 @@ class TestRarSymlinkProtection(unittest.TestCase):
             # Check that -ol- is in the command (should be present to skip symlinks)
             self.assertIn('-ol-', command, "UnRar extract should include -ol- switch to skip symlinks")
 
+    def test_rar_ignores_archived_file_attributes(self):
+        """UnRar must always pass -ai so setuid/setgid bits are never restored"""
+        from unittest.mock import Mock, patch
+
+        from pyload.plugins.extractors.UnRar import UnRar
+
+        mock_pyfile = Mock()
+        mock_pyfile.m.pyload = Mock()
+        unrar = UnRar(mock_pyfile, "test.rar", self.temp_dir)
+        unrar.VERSION = "7.30"
+        # Use default config values, a plain Mock would make every option truthy
+        unrar.config = Mock()
+        unrar.config.get.side_effect = lambda key, default=None: default
+
+        with patch('pyload.plugins.extractors.UnRar.renice'), \
+                patch('pyload.plugins.extractors.UnRar.subprocess.Popen') as mock_popen:
+            for command in ("x", "e"):
+                with self.subTest(command=command):
+                    unrar.call_cmd(command, "test.rar", self.temp_dir)
+                    call = mock_popen.call_args[0][0]
+                    self.assertIn("-ai", call)
+                    self.assertLess(call.index("-ai"), call.index("test.rar"))
+
     def test_rar_path_traversal_protection_before_extraction(self):
         """UnRar should validate path traversal before extraction"""
         from unittest.mock import Mock, patch
