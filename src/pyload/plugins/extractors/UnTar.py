@@ -1,6 +1,7 @@
 import copy
 import fnmatch
 import os
+import stat
 import sys
 import tarfile
 
@@ -11,7 +12,7 @@ from pyload.plugins.base.extractor import ArchiveError, BaseExtractor, CRCError
 class UnTar(BaseExtractor):
     __name__ = "UnTar"
     __type__ = "extractor"
-    __version__ = "0.11"
+    __version__ = "0.12"
     __status__ = "stable"
 
     __description__ = """TAR extractor plugin"""
@@ -84,7 +85,12 @@ class UnTar(BaseExtractor):
             for member in extraction_members:
                 yield self._filter_tar_member(member, path)
 
-        tar.extractall(path, filtered_members(), numeric_owner=numeric_owner)
+        kwargs = {"numeric_owner": numeric_owner}
+        if hasattr(tarfile, "data_filter"):
+            # Second layer of defense, not available in older Python releases
+            kwargs["filter"] = "data"
+
+        tar.extractall(path, filtered_members(), **kwargs)
 
     @staticmethod
     def _filter_tar_member(member: tarfile.TarInfo, dest_path: str):
@@ -98,14 +104,14 @@ class UnTar(BaseExtractor):
         if os.path.isabs(name):
             raise ArchiveError("Absolute paths are not allowed in TAR archives.")
 
-        target_path = os.path.realpath(os.path.join(dest_path, name))
+        target_path = os.path.join(dest_path, name)
         try:
-            if not is_within_directory(dest_path, target_path):
+            if not is_within_directory(dest_path, target_path, strict=True):
                 raise ArchiveError(
                     "Attempted Path Traversal in Tar File (CVE-2007-4559)"
                 )
-        except ValueError as exc:
-            raise ArchiveError("Invalid path in TAR archive.") from exc
+        except (OSError, ValueError) as exc:
+            raise ArchiveError(f"Invalid path in TAR archive: {exc}") from exc
 
         mode = member.mode
         if mode is not None:
@@ -136,16 +142,27 @@ class UnTar(BaseExtractor):
                 link_path = os.path.join(dest_path, os.path.dirname(name), linkname)
             else:
                 link_path = os.path.join(dest_path, linkname)
-            target_path = os.path.realpath(link_path)
             try:
-                if not is_within_directory(dest_path, target_path):
+                if not is_within_directory(dest_path, link_path, strict=True):
                     raise ArchiveError(
                         f"Symlink or hard link '{member.name}' points outside the destination."
                     )
-            except ValueError as exc:
+            except (OSError, ValueError) as exc:
                 raise ArchiveError(
-                    f"Invalid link target in TAR archive: {linkname}"
+                    f"Invalid link target in TAR archive: {exc}"
                 ) from exc
+
+            if member.islnk():
+                # A hard link to a symlink would move its relative target to another
+                # folder, and for a missing target tarfile extracts the unfiltered member
+                try:
+                    is_regular = stat.S_ISREG(os.lstat(link_path).st_mode)
+                except OSError:
+                    is_regular = False
+                if not is_regular:
+                    raise ArchiveError(
+                        f"Hard link '{member.name}' does not point to an extracted regular file."
+                    )
 
         return filtered_member
 

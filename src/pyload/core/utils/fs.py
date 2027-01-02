@@ -1,7 +1,9 @@
+import errno
 import hashlib
 import io
 import os
 import shutil
+import stat
 
 # import portalocker
 # import psutil
@@ -697,7 +699,7 @@ def which(filename):
             return filename
 
 
-def is_within_directory(base_dir, target_dir):
+def is_within_directory(base_dir, target_dir, strict=False):
     """
     Determine whether target_dir is located inside base_dir.
 
@@ -707,13 +709,82 @@ def is_within_directory(base_dir, target_dir):
     Parameters:
     - base_dir (str): Base directory path.
     - target_dir (str): Target directory path to test.
+    - strict (bool): Raise an error if a path cannot be fully resolved, instead of
+      comparing a partially resolved path. Missing files are always allowed.
 
     Returns:
     - bool: True if target_dir is within base_dir, False otherwise.
+
+    Raises:
+    - OSError: If strict is True and a path cannot be resolved.
+    - ValueError: If the paths cannot be compared, e.g. they are on different drives.
     """
-    real_base = os.path.realpath(base_dir)
-    real_target = os.path.realpath(target_dir)
+    realpath = strict_realpath if strict else os.path.realpath
+    real_base = realpath(base_dir)
+    real_target = realpath(target_dir)
     return os.path.commonpath([real_base, real_target]) == real_base
+
+
+def strict_realpath(path):
+    """
+    Resolve a path like os.path.realpath(), ignoring only missing files.
+
+    The default mode of os.path.realpath() ignores every OSError. In particular, a
+    symlink whose resolved path is longer than PATH_MAX is silently treated as a
+    regular directory, so the result can differ from what the kernel resolves.
+
+    Parameters:
+    - path (str): Path to resolve.
+
+    Returns:
+    - str: Resolved absolute path.
+
+    Raises:
+    - OSError: If any existing component of the path cannot be resolved.
+    """
+    #: Only available in Python releases that include the fix for CVE-2025-4517
+    allow_missing = getattr(os.path, "ALLOW_MISSING", None)
+    if allow_missing is not None:
+        return os.path.realpath(path, strict=allow_missing)
+
+    if os.name == "nt":
+        return os.path.realpath(path)
+
+    return _posix_strict_realpath(path)
+
+
+def _posix_strict_realpath(path):
+    resolved = "/" if path.startswith("/") else os.getcwd()
+    pending = path.split("/")[::-1]
+    links = 0
+
+    while pending:
+        name = pending.pop()
+        if name in ("", "."):
+            continue
+        if name == "..":
+            resolved = resolved.rpartition("/")[0] or "/"
+            continue
+
+        current = resolved.rstrip("/") + "/" + name
+        try:
+            is_link = stat.S_ISLNK(os.lstat(current).st_mode)
+            target = os.readlink(current) if is_link else None
+        except FileNotFoundError:
+            target = None
+
+        if target is None:
+            resolved = current
+            continue
+
+        links += 1
+        if links > 40:  #: Same limit as the Linux kernel
+            raise OSError(errno.ELOOP, os.strerror(errno.ELOOP), path)
+        if target.startswith("/"):
+            resolved = "/"
+        pending.extend(target.split("/")[::-1])
+
+    return resolved
 
 
 def safepath(value):

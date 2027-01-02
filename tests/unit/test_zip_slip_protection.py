@@ -627,6 +627,100 @@ class TestTarSymlinkProtection(unittest.TestCase):
         with self.assertRaisesRegex(ArchiveError, "Special files"):
             untar._filter_tar_member(special, self.temp_dir)
 
+    def test_hard_link_target_must_be_an_extracted_regular_file(self):
+        """Hard links to regular files are accepted, missing targets and links are not."""
+        import tarfile
+
+        from pyload.plugins.extractors.UnTar import UnTar
+
+        with open(os.path.join(self.temp_dir, "file.txt"), "w") as f:
+            f.write("hello")
+
+        hard_link = tarfile.TarInfo("hard")
+        hard_link.type = tarfile.LNKTYPE
+        hard_link.linkname = "file.txt"
+        UnTar._filter_tar_member(hard_link, self.temp_dir)
+
+        hard_link.linkname = "missing"
+        with self.assertRaisesRegex(ArchiveError, "regular file"):
+            UnTar._filter_tar_member(hard_link, self.temp_dir)
+
+        if SYMLINKS_SUPPORTED:
+            os.symlink("file.txt", os.path.join(self.temp_dir, "soft"))
+            hard_link.linkname = "soft"
+            with self.assertRaisesRegex(ArchiveError, "regular file"):
+                UnTar._filter_tar_member(hard_link, self.temp_dir)
+
+    def test_unresolvable_path_is_rejected(self):
+        """Errors while resolving a path must refuse the member instead of being ignored."""
+        import errno
+        import tarfile
+
+        from pyload.plugins.extractors.UnTar import UnTar
+
+        error = OSError(errno.ENAMETOOLONG, "File name too long")
+        with patch("pyload.core.utils.fs.strict_realpath", side_effect=error):
+            with self.assertRaisesRegex(ArchiveError, "Invalid path"):
+                UnTar._filter_tar_member(tarfile.TarInfo("file"), self.temp_dir)
+
+    @unittest.skipIf(IS_WINDOWS or not SYMLINKS_SUPPORTED, "Requires POSIX symlinks")
+    def test_symlink_chain_longer_than_path_max_is_rejected(self):
+        """A symlink hidden behind a path longer than PATH_MAX must not escape."""
+        import io
+        import tarfile
+
+        from pyload.plugins.extractors.UnTar import UnTar
+
+        archive_path = os.path.join(self.temp_dir, "chain.tar")
+
+        # NAME_MAX is 255, the nested folders alone are close to 4096 characters
+        with tarfile.open(archive_path, "w") as tar:
+            def add_link(name, target):
+                info = tarfile.TarInfo(name)
+                info.type, info.linkname = tarfile.SYMTYPE, target
+                tar.addfile(info)
+
+            path = ""
+            for letter in "abcdefghijklmnop":
+                folder = tarfile.TarInfo(path + "d" * 247)
+                folder.type, folder.mode = tarfile.DIRTYPE, 0o755
+                tar.addfile(folder)
+                add_link(path + letter, "d" * 247)
+                path += letter + "/"
+
+            top = path + "l" * 254
+            add_link(top, "../" * 16)
+            add_link(top + "/out", "../../escaped")
+            info = tarfile.TarInfo(top + "/out/file")
+            info.size = 1
+            tar.addfile(info, io.BytesIO(b"x"))
+
+        # Check pyLoad's own filter, with and without the help of the stdlib
+        for stdlib_support in (True, False):
+            with self.subTest(stdlib_support=stdlib_support):
+                dest = os.path.join(self.temp_dir, "downloads", str(stdlib_support))
+                os.makedirs(dest)
+                with tarfile.open(archive_path, errorlevel=2) as tar:
+                    extractall = tar.extractall
+
+                    def unfiltered_extractall(*args, **kwargs):
+                        if "filter" in kwargs:
+                            kwargs["filter"] = "fully_trusted"
+                        return extractall(*args, **kwargs)
+
+                    untar = UnTar(Mock(), archive_path, dest)
+                    with patch.object(tar, "extractall", unfiltered_extractall):
+                        if stdlib_support:
+                            with self.assertRaises(ArchiveError):
+                                untar._safe_extractall(tar, dest)
+                        else:
+                            with patch("os.path.ALLOW_MISSING", None, create=True):
+                                with self.assertRaises(ArchiveError):
+                                    untar._safe_extractall(tar, dest)
+
+                self.assertFalse(os.path.lexists(os.path.join(self.temp_dir, "escaped")))
+                self.assertFalse(os.path.lexists(os.path.join(dest, "out")))
+
 
 class TestUnZipPathTraversal(unittest.TestCase):
     """Test path traversal protection in UnZip extractor"""
