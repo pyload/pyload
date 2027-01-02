@@ -29,6 +29,7 @@ except ImportError:
 def free_space(path):
     """
     Return the available free space (in bytes) for the filesystem containing path.
+    If path doesn't exist, the nearest existing parent directory is used.
 
     Parameters:
     - path (str): A filesystem path to check free space for.
@@ -37,6 +38,10 @@ def free_space(path):
     - int: Number of free bytes available on the filesystem, or None on failure.
     """
     available_space = None
+
+    path = os.path.realpath(path)
+    while not os.path.isdir(path) and os.path.dirname(path) != path:
+        path = os.path.dirname(path)
 
     if os.name == "nt":
         import ctypes
